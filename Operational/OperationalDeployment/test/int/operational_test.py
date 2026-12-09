@@ -9,6 +9,9 @@ TIMEOUT_S = 10
 HARDWARE = os.environ.get("OPERATIONAL_HARDWARE") == "1"
 # Command string arguments hold FW_CMD_STRING_MAX_SIZE (40) characters: keep the path short
 WASM = os.environ.get("OPERATIONAL_WASM", "checkout.wasm")
+WAIT_WASM = os.environ.get("OPERATIONAL_WAIT_WASM", "wait.wasm")
+# Packet Version of Top/OperationalPackets.fppi
+VERSION_PACKET_ID = 10
 hardware = pytest.mark.skipif(not HARDWARE, reason="OPERATIONAL_HARDWARE is not 1")
 
 
@@ -26,7 +29,6 @@ def test_noop(fprime_test_api):
 def test_telemetry(fprime_test_api):
     """Telemetry downlink over TM framing"""
     fprime_test_api.clear_histories()
-    # Channels are downlinked when they change
     command(fprime_test_api, "CdhCore.cmdDisp.CMD_NO_OP")
     fprime_test_api.assert_telemetry("CdhCore.cmdDisp.CommandsDispatched", timeout=TIMEOUT_S)
 
@@ -65,24 +67,62 @@ def test_catalog(fprime_test_api):
     fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", timeout=TIMEOUT_S)
 
 
-def test_wasm_sequence_missing_file(fprime_test_api):
-    """WasmSequencer refuses a sequence file that does not exist"""
+def test_telemetry_packets(fprime_test_api):
+    """TlmPacketizer downlinks channels of every packet group"""
     fprime_test_api.clear_histories()
-    fprime_test_api.send_command("Operational.wasmSeq.RUN", ["no_such_sequence.wasm", "BLOCK"])
-    fprime_test_api.assert_event("CdhCore.cmdDisp.OpCodeError", timeout=TIMEOUT_S)
+    # Group 1 (housekeeping) and 2 (resources and data products) change continuously
+    for channel in ("CdhCore.cmdDisp.CommandsDispatched", "Operational.systemResources.MEMORY_USED"):
+        fprime_test_api.assert_telemetry(channel, timeout=TIMEOUT_S)
+    # Group 3 (versions) is written once at start-up, before the link is up: send packet Version again
+    command(fprime_test_api, "CdhCore.tlmSend.SEND_PKT", [VERSION_PACKET_ID, "REALTIME"])
+    fprime_test_api.assert_telemetry("CdhCore.version.FrameworkVersion", timeout=TIMEOUT_S)
 
 
-def test_wasm_sequence(fprime_test_api):
-    """WasmSequencer runs the checkout sequence: events, commands and a telemetry read.
+def test_sequence_missing_file(fprime_test_api):
+    """A sequencer of the seqDispatcher pool refuses a sequence file that does not exist"""
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("Operational.seqDispatcher.RUN", ["no_such_sequence.wasm", "NO_BLOCK"])
+    fprime_test_api.assert_event("Operational.wasmSeq1.FileOpenError", timeout=TIMEOUT_S)
+    # The failed sequence must return the sequencer to the pool
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("Operational.seqDispatcher.RUN", ["no_such_sequence.wasm", "NO_BLOCK"])
+    fprime_test_api.assert_event("Operational.wasmSeq1.FileOpenError", timeout=TIMEOUT_S)
+
+
+def test_sequence_dispatch(fprime_test_api):
+    """seqDispatcher runs the checkout sequence on wasmSeq1: events, commands and a telemetry read.
 
     Without a camera the sequence fails at TAKE_IMAGE, after the dispatcher commands."""
     fprime_test_api.clear_histories()
-    fprime_test_api.send_command("Operational.wasmSeq.RUN", [WASM, "NO_BLOCK"])
-    fprime_test_api.assert_event("Operational.wasmSeq.SequenceStarting", timeout=TIMEOUT_S)
+    fprime_test_api.send_command("Operational.seqDispatcher.RUN", [WASM, "NO_BLOCK"])
+    fprime_test_api.assert_event("Operational.wasmSeq1.SequenceStarting", timeout=TIMEOUT_S)
     fprime_test_api.assert_event("CdhCore.cmdDisp.NoOpStringReceived", ["hello from wasm"], timeout=TIMEOUT_S)
     if HARDWARE:
         fprime_test_api.assert_event("RpiCamera.rpiCameraManager.ImageCaptured", timeout=3 * TIMEOUT_S)
-        fprime_test_api.assert_event("Operational.wasmSeq.SequenceSucceeded", timeout=TIMEOUT_S)
+        fprime_test_api.assert_event("Operational.wasmSeq1.SequenceSucceeded", timeout=TIMEOUT_S)
+
+
+def test_sequence_dispatch_concurrent(fprime_test_api):
+    """Two sequences dispatched together run on wasmSeq1 and wasmSeq2; a third finds no sequencer"""
+    fprime_test_api.clear_histories()
+    for _ in range(3):
+        fprime_test_api.send_command("Operational.seqDispatcher.RUN", [WAIT_WASM, "NO_BLOCK"])
+    fprime_test_api.assert_event("Operational.wasmSeq1.SequenceStarting", timeout=TIMEOUT_S)
+    fprime_test_api.assert_event("Operational.wasmSeq2.SequenceStarting", timeout=TIMEOUT_S)
+    fprime_test_api.assert_event("Operational.seqDispatcher.NoAvailableSequencers", timeout=TIMEOUT_S)
+    fprime_test_api.assert_event("Operational.wasmSeq1.SequenceSucceeded", timeout=2 * TIMEOUT_S)
+    fprime_test_api.assert_event("Operational.wasmSeq2.SequenceSucceeded", timeout=2 * TIMEOUT_S)
+
+
+def test_scheduler_sequencer(fprime_test_api):
+    """schedulerSeq is outside the pool: it runs a sequence while the pool is full"""
+    fprime_test_api.clear_histories()
+    for _ in range(2):
+        fprime_test_api.send_command("Operational.seqDispatcher.RUN", [WAIT_WASM, "NO_BLOCK"])
+    fprime_test_api.assert_event("Operational.wasmSeq2.SequenceStarting", timeout=TIMEOUT_S)
+    fprime_test_api.send_command("Operational.schedulerSeq.RUN", [WAIT_WASM, "NO_BLOCK"])
+    fprime_test_api.assert_event("Operational.schedulerSeq.SequenceSucceeded", timeout=2 * TIMEOUT_S)
+    fprime_test_api.assert_event("Operational.wasmSeq2.SequenceSucceeded", timeout=2 * TIMEOUT_S)
 
 
 @hardware

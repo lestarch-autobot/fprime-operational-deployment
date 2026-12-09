@@ -6,12 +6,15 @@ be run for long periods against a ground system and exercises:
 
 | Capability | Provided by |
 | --- | --- |
-| WebAssembly sequences | `Svc.WasmSequencer` (`Operational.wasmSeq`), sequences in `Operational/OperationalDeployment/seq` |
+| WebAssembly sequences | `Svc.SeqDispatcher` (`Operational.seqDispatcher`) over a pool of two `Svc.WasmSequencer` (`wasmSeq1`, `wasmSeq2`), and a third (`schedulerSeq`) outside the pool; sequences in `Operational/OperationalDeployment/seq` |
+| Telemetry | `Svc.TlmPacketizer` (`CdhCore.tlmSend`), packets in [`OperationalPackets.fppi`](Operational/OperationalDeployment/Top/OperationalPackets.fppi) |
 | Camera, IMU, barometer, GPS | `RpiCamera`, `MpuImu`, `Bmp280` and `NmeaGps` subtopologies of [fprime-sensors](https://github.com/fprime-community/fprime-sensors) (`lib/fprime-sensors`) |
 | Data products | `DataProducts.Subtopology`; producers are the camera, `Operational.sensorDataProducer` ([SDD](Operational/Components/SensorDataProducer/docs/sdd.md)) and `Operational.comLoggerDp` |
+| Data product compression | `DpCompression.Subtopology` (zlib deflate), requested by the containers of `Operational.sensorDataProducer` |
 | Recording of downlinked packets | `Svc.ComLoggerDp` (`Operational.comLoggerDp`), fed by splitters on the event and telemetry packets |
 | File transfer | `FileHandlingCfdp.Subtopology` (CFDP class 1 and 2); `DpCatalog` downlinks products through it |
 | Communication | `Drv.TcpClient` + `Svc.ComStub` + `ComCcsds.FramingSubtopology` (CCSDS TM frames down, TC frames up) |
+| Link | [fprime-link-emulator](https://github.com/lestarch-autobot/fprime-link-emulator) between the deployment and the ground, configured full width and lossless |
 
 The project and the deployment were generated with `fprime-util new --project` / `--deployment`.
 
@@ -41,14 +44,19 @@ Native (camera interface is built when libcamera and libjpeg are installed, else
 fprime-util generate && fprime-util build
 ```
 
+Data product compression needs zlib (`zlib1g-dev`). Without it the generation step fails, because the
+topology imports `DpCompression.Subtopology`.
+
 Cross-compiled for the Pi, as the
 [RpiCameraManager SDD](lib/fprime-sensors/fprime-sensors/RpiCamera/Components/RpiCameraManager/docs/sdd.md)
 describes: the F´ aarch64 toolchain, plus a directory holding the unpacked `libcamera-dev` and
-`libjpeg62-turbo-dev` packages (and the libraries they link) of the target:
+`libjpeg62-turbo-dev` packages (and the libraries they link) of the target, plus a directory holding the
+unpacked arm64 `zlib1g-dev` package:
 
 ```shell
 export AARCH64_SYSROOT=<F Prime Raspberry Pi sysroot>
 export RPICAMERA_SYSROOT=<directory with libcamera and libjpeg of the target>
+export ZLIB_SYSROOT=<directory with zlib of the target>
 ./xbuild.sh
 ```
 
@@ -57,11 +65,22 @@ The binary is `build-artifacts/aarch64-clang-linux/Operational_OperationalDeploy
 
 ## Running
 
+The standard run puts the link emulator between the deployment and the ground:
+
 ```shell
-./Operational_OperationalDeployment -a <ground address> -p <ground TCP port>
+# On the ground host: --flight is where the deployment connects, --ground is the GDS or the comm bridge
+fprime-link-emulator -c Operational/OperationalDeployment/link/link-emulator.yml \
+    --flight listen:<address>:<emulator port> --ground connect:<ground address>:<ground TCP port> \
+    --dictionary <dictionary>
+# On the Pi
+./Operational_OperationalDeployment -a <emulator address> -p <emulator port>
 ```
 
-The process connects to the ground as a TCP client. Files commanded from the ground and the parameter database
+[`link-emulator.yml`](Operational/OperationalDeployment/link/link-emulator.yml) sets no rate limit, delay,
+loss, corruption or com window, so the emulator forwards every frame and counts it by packet type
+(`fprime-link-emulator-ctl status`). Its control channel has no authentication: keep it on loopback.
+
+The process connects as a TCP client. Files commanded from the ground and the parameter database
 are confined to its working directory. Copy a parameter database there as `PrmDb.dat` to configure CFDP
 (`Operational/project/config/PrmDb.json` is the source; compile it with
 `fprime-prm-write dat PrmDb.json --dictionary <dictionary>`).
@@ -69,8 +88,25 @@ are confined to its working directory. Copy a parameter database there as `PrmDb
 CFDP channel 0 carries all transfers with the ground. Channel 1 shares its downlink queue and receives no
 uplinked PDUs, so use it for class 1 downlink only.
 
-`PrmDb.json` leaves `rx_dir` empty, so CFDP accepts any destination path for an uplinked file: the working
-directory confinement covers `FileManager` and `PrmDb` only. Set `rx_dir` to confine CFDP uplink.
+`PrmDb.json` sets `rx_dir` of both channels to `uplink`, a directory the deployment creates in its working
+directory at start-up. CFDP rejects an uplinked file whose destination is outside it, so the destination of
+an uplink is `uplink/<name>`. Without `PrmDb.dat` the default `rx_dir` is empty and CFDP uplink is not
+confined.
+
+### Sequences
+
+`Operational.seqDispatcher.RUN` gives a sequence file to the first free sequencer of `wasmSeq1` and
+`wasmSeq2`, and reports `NoAvailableSequencers` when both are running. `Operational.schedulerSeq` is not in
+that pool: it is reserved for the sequence scheduler of phase I-b, so that a scheduled sequence never waits
+for an operator sequence. Until the scheduler exists nothing starts it except its own `RUN` command.
+
+### Telemetry
+
+Channels are downlinked in the packets of `OperationalPackets.fppi`: group 1 housekeeping, group 2 resources
+and data products, group 3 versions. The packetizer starts at level 3, so every group is sent; a packet is
+sent when one of its channels has changed. The version packets are written once at start-up, before the link
+is up: `CdhCore.tlmSend.SEND_PKT` sends one again. The CFDP parameter channel `PRM_CHANNEL_CONFIG` (1648
+bytes) does not fit a packet and is omitted.
 
 ### Ground: F´ GDS
 
@@ -101,7 +137,16 @@ subtopology: a 600 kB picture is about 600 CFDP PDUs, and the defaults run out o
 CFDP to 16 PDUs per 1 Hz cycle.
 
 Command string arguments hold 40 characters (`FW_CMD_STRING_MAX_SIZE`), which bounds the file names given to
-`Operational.wasmSeq.RUN` and `LOAD`.
+`Operational.seqDispatcher.RUN` and the sequencers' `RUN` and `LOAD`.
+
+`Operational/project/config/CommandDispatcherImplCfg.hpp` raises the opcode table of the command dispatcher
+from 150 to 256 entries: the deployment registers 197 commands, 20 of them per sequencer.
+
+## Phases
+
+Phase I is this deployment. Phase I-b adds the sequence scheduler that owns `schedulerSeq`. Phase II (SDLS
+link security, flight software update, fault protection) is tracked in the issues of this repository. The
+Raspberry Pi has no watchdog component in the deployment yet.
 
 ## Known behavior
 

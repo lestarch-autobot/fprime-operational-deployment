@@ -1,0 +1,19 @@
+# fprime-link-emulator between the flight software and the ground: full width and lossless.
+# The flight software connects to "flight"; the emulator connects to "ground" (fprime-gds or
+# fprime-comm-bridge). Override both with --flight and --ground. No setting here limits the rate, delays,
+# drops, corrupts or closes the link: the emulator only counts what passes.
+
+flight: {mode: listen, host: 127.0.0.1, port: 50001}
+ground: {mode: connect, host: 127.0.0.1, port: 50000}
+control: {host: 127.0.0.1, port: 50100}
+
+# TM transfer frames down, TC frames up (ComCcsds); counts frames by packet type
+mode: ccsds
+tm_frame_size: 1024     # ComCfg.TmFrameFixedSize
+spacecraft_id: 0x44     # ComCfg.SpacecraftId
+
+downlink: {rate_bps: 0, latency_s: 0, jitter_s: 0, drop_prob: 0, corrupt_prob: 0, ber: 0}
+uplink: {rate_bps: 0, latency_s: 0, jitter_s: 0, drop_prob: 0, corrupt_prob: 0, ber: 0}
+
+log_file: link-emulator-events.jsonl
+log_forwards: false     # connections and commands are logged; forwarded frames are only counted

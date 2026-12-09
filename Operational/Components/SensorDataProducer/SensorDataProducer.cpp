@@ -45,6 +45,8 @@ bool SensorDataProducer::ensureContainer() {
         }
         return false;
     }
+    // Request compression: DpWriter passes the container to the processor of this type before writing it
+    this->m_container.setProcTypes(Fw::DpCfg::ProcType::PROC_TYPE_ZLIB_DEFLATE);
     this->m_loggedAllocFail = false;
     this->m_containerValid = true;
     this->m_count = 0;

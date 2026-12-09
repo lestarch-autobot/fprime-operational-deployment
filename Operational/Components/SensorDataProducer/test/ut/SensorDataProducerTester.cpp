@@ -128,6 +128,12 @@ void SensorDataProducerTester::testStopSendsPartialContainer() {
     ASSERT_EVENTS_DpComplete_SIZE(1);
     ASSERT_EVENTS_DpComplete(0, 3);
 
+    // The container requests compression from DpWriter
+    const DpSend& sent = this->productSendHistory->at(0);
+    Fw::DpContainer container(sent.id, sent.buffer);
+    ASSERT_EQ(container.deserializeHeader(), Fw::FW_SERIALIZE_OK);
+    ASSERT_EQ(container.getProcTypes(), Fw::DpCfg::ProcType::PROC_TYPE_ZLIB_DEFLATE);
+
     this->sendStop();
     ASSERT_PRODUCT_SEND_SIZE(0);
 }

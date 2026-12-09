@@ -17,6 +17,7 @@
 #include "Svc/Subtopologies/CdhCore/SubtopologyTopologyDefs.hpp"
 #include "Svc/Subtopologies/ComCcsds/SubtopologyTopologyDefs.hpp"
 #include "Svc/Subtopologies/DataProducts/SubtopologyTopologyDefs.hpp"
+#include "Svc/Subtopologies/DpCompression/SubtopologyTopologyDefs.hpp"
 #include "Svc/Subtopologies/FileHandlingCfdp/SubtopologyTopologyDefs.hpp"
 #include "fprime-sensors/Bmp280/Subtopology/SubtopologyTopologyDefs.hpp"
 #include "fprime-sensors/MpuImu/Subtopology/SubtopologyTopologyDefs.hpp"
@@ -57,9 +58,6 @@ namespace Operational_rateGroup_1Hz {
 enum { WARN = 3, FATAL = 5 };
 }
 namespace Operational_rateGroup_0_25Hz {
-enum { WARN = 3, FATAL = 5 };
-}
-namespace Operational_cmdSeq {
 enum { WARN = 3, FATAL = 5 };
 }
 namespace Operational_comLoggerDp {

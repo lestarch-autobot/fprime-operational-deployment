@@ -26,6 +26,12 @@ required-features = ["wasm"]
 test = false
 bench = false
 
+[[bin]]
+name = "wait"
+required-features = ["wasm"]
+test = false
+bench = false
+
 # Optimized for smallest size
 [profile.release]
 lto = true

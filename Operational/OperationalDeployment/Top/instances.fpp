@@ -46,19 +46,44 @@ module Operational {
     stack size Default.STACK_SIZE \
     priority 41
 
-  instance cmdSeq: Svc.CmdSequencer base id 0x10004000 \
+  @ Dispatches a sequence to the first available of wasmSeq1 and wasmSeq2
+  instance seqDispatcher: Svc.SeqDispatcher base id 0x10004000 \
     queue size Default.QUEUE_SIZE \
     stack size Default.STACK_SIZE \
     priority 40
 
-  @ Runs WebAssembly sequences (spacewasm)
-  instance wasmSeq: Svc.WasmSequencer base id 0x10005000 \
+  @ First WebAssembly sequencer (spacewasm) of the seqDispatcher pool
+  instance wasmSeq1: Svc.WasmSequencer base id 0x10005000 \
     queue size Default.QUEUE_SIZE \
     stack size Default.STACK_SIZE \
     priority 20 \
   {
     phase Fpp.ToCpp.Phases.configComponents """
-    Operational::wasmSeq.configure(Svc::WasmSequencer::Config(), mallocator);
+    Operational::wasmSeq1.configure(Svc::WasmSequencer::Config(), mallocator);
+    """
+  }
+
+  @ Second WebAssembly sequencer (spacewasm) of the seqDispatcher pool
+  instance wasmSeq2: Svc.WasmSequencer base id 0x10007000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 18 \
+  {
+    phase Fpp.ToCpp.Phases.configComponents """
+    Operational::wasmSeq2.configure(Svc::WasmSequencer::Config(), mallocator);
+    """
+  }
+
+  @ WebAssembly sequencer reserved for the sequence scheduler of phase I-b. It is not in the seqDispatcher
+  @ pool, so a sequence the scheduler starts always finds it free. Until the scheduler exists it is
+  @ commanded directly.
+  instance schedulerSeq: Svc.WasmSequencer base id 0x10008000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 17 \
+  {
+    phase Fpp.ToCpp.Phases.configComponents """
+    Operational::schedulerSeq.configure(Svc::WasmSequencer::Config(), mallocator);
     """
   }
 

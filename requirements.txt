@@ -3,3 +3,6 @@
 
 # Local requirements:
 -r ./lib/fprime/requirements.txt
+
+# Link emulator of the standard run (Operational/OperationalDeployment/link)
+fprime-link-emulator @ git+https://github.com/lestarch-autobot/fprime-link-emulator@61430b4a1195dfdca405bf1ee644a340717e543c

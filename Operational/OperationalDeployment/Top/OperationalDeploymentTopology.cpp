@@ -8,6 +8,7 @@
 
 // Necessary project-specified types
 #include <Fw/Types/MallocAllocator.hpp>
+#include <Os/FileSystem.hpp>
 
 // Public functions for use in main program are namespaced with deployment module Operational
 // This is also the namespace where the topology components are instantiated by FPP.
@@ -26,6 +27,9 @@ Svc::RateGroupDriver::DividerSet rateGroupDivisorsSet{{{1, 0}, {10, 0}, {40, 0}}
 Svc::ActiveRateGroup::ContextArray rateGroup_10HzContext(0);
 Svc::ActiveRateGroup::ContextArray rateGroup_1HzContext(0);
 Svc::ActiveRateGroup::ContextArray rateGroup_0_25HzContext(0);
+
+// Relative to the working directory of the process
+const char* const CFDP_RX_DIRECTORY = "uplink";
 
 enum TopologyConstants {
     COMM_PRIORITY = 34,
@@ -47,13 +51,14 @@ void configureTopology() {
     rateGroup_1Hz.configure(rateGroup_1HzContext);
     rateGroup_0_25Hz.configure(rateGroup_0_25HzContext);
 
-    // Command sequencer needs to allocate memory to hold contents of command sequences
-    cmdSeq.allocateBuffer(0, mallocator, 5 * 1024);
-
     // The subtopology leaves the file services unrestricted ("/"). Confine ground-commanded file
     // management and parameter files to the working directory of the process.
     FileHandlingCfdp::fileManager.configure(".");
     FileHandlingCfdp::prmDb.configureSandbox(".");
+
+    // Directory that receives CFDP uplinks: the rx_dir of both channels in PrmDb.json. CfdpManager
+    // rejects a destination outside it, and does not create it.
+    (void)Os::FileSystem::createDirectory(CFDP_RX_DIRECTORY);
 }
 
 void setupTopology(const TopologyState& state) {
@@ -103,9 +108,6 @@ void teardownTopology(const TopologyState& state) {
     // Other task clean-up.
     comDriver.stop();
     (void)comDriver.join();
-
-    // Resource deallocation
-    cmdSeq.deallocateBuffer(mallocator);
 
     tearDownComponents(state);
     deinitComponents(state);

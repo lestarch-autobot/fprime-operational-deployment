@@ -18,6 +18,12 @@ module Operational {
     comLoggerDp
   }
 
+  @ Index of each sequencer on seqDispatcher
+  enum Ports_Sequencers {
+    wasmSeq1
+    wasmSeq2
+  }
+
   @ Outputs of the event and telemetry splitters
   enum Ports_ComSplitter {
     downlink
@@ -32,6 +38,7 @@ module Operational {
     import CdhCore.Subtopology
     import ComCcsds.FramingSubtopology
     import DataProducts.Subtopology
+    import DpCompression.Subtopology
     import FileHandlingCfdp.Subtopology
     import Bmp280.Subtopology
     import MpuImu.Subtopology
@@ -50,8 +57,10 @@ module Operational {
     instance timer
     instance comDriver
     instance comStub
-    instance cmdSeq
-    instance wasmSeq
+    instance seqDispatcher
+    instance wasmSeq1
+    instance wasmSeq2
+    instance schedulerSeq
     instance comLoggerDp
     instance eventSplitter
     instance tlmSplitter
@@ -180,10 +189,11 @@ module Operational {
       rateGroup_10Hz.RateGroupMemberOut[0] -> ComCcsds.comQueue.run
       rateGroup_10Hz.RateGroupMemberOut[1] -> ComCcsds.aggregator.timeout
       rateGroup_10Hz.RateGroupMemberOut[2] -> CdhCore.cmdDisp.run
-      rateGroup_10Hz.RateGroupMemberOut[3] -> cmdSeq.schedIn
-      rateGroup_10Hz.RateGroupMemberOut[4] -> wasmSeq.checkTimers
-      rateGroup_10Hz.RateGroupMemberOut[5] -> Bmp280.bmpManager.run
-      rateGroup_10Hz.RateGroupMemberOut[6] -> MpuImu.imuManager.run
+      rateGroup_10Hz.RateGroupMemberOut[3] -> wasmSeq1.checkTimers
+      rateGroup_10Hz.RateGroupMemberOut[4] -> wasmSeq2.checkTimers
+      rateGroup_10Hz.RateGroupMemberOut[5] -> schedulerSeq.checkTimers
+      rateGroup_10Hz.RateGroupMemberOut[6] -> Bmp280.bmpManager.run
+      rateGroup_10Hz.RateGroupMemberOut[7] -> MpuImu.imuManager.run
 
       # 1Hz rate group
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_1Hz] -> rateGroup_1Hz.CycleIn
@@ -194,7 +204,9 @@ module Operational {
       rateGroup_1Hz.RateGroupMemberOut[4] -> FileHandlingCfdp.cfdpManager.run1Hz
       rateGroup_1Hz.RateGroupMemberOut[5] -> FileHandlingCfdp.fileManager.schedIn
       rateGroup_1Hz.RateGroupMemberOut[6] -> comLoggerDp.schedIn
-      rateGroup_1Hz.RateGroupMemberOut[7] -> wasmSeq.writeTelemetry
+      rateGroup_1Hz.RateGroupMemberOut[7] -> wasmSeq1.writeTelemetry
+      rateGroup_1Hz.RateGroupMemberOut[8] -> wasmSeq2.writeTelemetry
+      rateGroup_1Hz.RateGroupMemberOut[9] -> schedulerSeq.writeTelemetry
 
       # 0.25Hz rate group
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_0_25Hz] -> rateGroup_0_25Hz.CycleIn
@@ -203,18 +215,45 @@ module Operational {
       rateGroup_0_25Hz.RateGroupMemberOut[2] -> DataProducts.dpWriter.schedIn
       rateGroup_0_25Hz.RateGroupMemberOut[3] -> DataProducts.dpMgr.schedIn
       rateGroup_0_25Hz.RateGroupMemberOut[4] -> NmeaGps.bufferManager.schedIn
+      rateGroup_0_25Hz.RateGroupMemberOut[5] -> DpCompression.dpZLibCompressorBufferManager.schedIn
     }
 
     connections Sequencers {
-      # Command Sequencer
-      cmdSeq.comCmdOut -> CdhCore.cmdDisp.seqCmdBuff
-      CdhCore.cmdDisp.seqCmdStatus -> cmdSeq.cmdResponseIn
+      # seqDispatcher pool. The port index is the sequencer index reported by seqDispatcher.
+      seqDispatcher.seqRunOut[Ports_Sequencers.wasmSeq1] -> wasmSeq1.seqRunIn
+      seqDispatcher.seqCancelOut[Ports_Sequencers.wasmSeq1] -> wasmSeq1.seqCancelIn
+      wasmSeq1.seqStartOut -> seqDispatcher.seqStartIn[Ports_Sequencers.wasmSeq1]
+      wasmSeq1.seqDoneOut -> seqDispatcher.seqDoneIn[Ports_Sequencers.wasmSeq1]
 
-      # Wasm Sequencer
-      wasmSeq.cmdOut -> CdhCore.cmdDisp.seqCmdBuff
-      CdhCore.cmdDisp.seqCmdStatus -> wasmSeq.cmdResponseIn
-      wasmSeq.getTlmChan -> CdhCore.tlmSend.TlmGet
-      wasmSeq.getParam -> FileHandlingCfdp.prmDb.getPrm
+      seqDispatcher.seqRunOut[Ports_Sequencers.wasmSeq2] -> wasmSeq2.seqRunIn
+      seqDispatcher.seqCancelOut[Ports_Sequencers.wasmSeq2] -> wasmSeq2.seqCancelIn
+      wasmSeq2.seqStartOut -> seqDispatcher.seqStartIn[Ports_Sequencers.wasmSeq2]
+      wasmSeq2.seqDoneOut -> seqDispatcher.seqDoneIn[Ports_Sequencers.wasmSeq2]
+
+      # Commands, telemetry and parameters of each sequencer
+      wasmSeq1.cmdOut -> CdhCore.cmdDisp.seqCmdBuff
+      CdhCore.cmdDisp.seqCmdStatus -> wasmSeq1.cmdResponseIn
+      wasmSeq1.getTlmChan -> CdhCore.tlmSend.TlmGet
+      wasmSeq1.getParam -> FileHandlingCfdp.prmDb.getPrm
+
+      wasmSeq2.cmdOut -> CdhCore.cmdDisp.seqCmdBuff
+      CdhCore.cmdDisp.seqCmdStatus -> wasmSeq2.cmdResponseIn
+      wasmSeq2.getTlmChan -> CdhCore.tlmSend.TlmGet
+      wasmSeq2.getParam -> FileHandlingCfdp.prmDb.getPrm
+
+      # Reserved for the sequence scheduler (phase I-b): not connected to seqDispatcher
+      schedulerSeq.cmdOut -> CdhCore.cmdDisp.seqCmdBuff
+      CdhCore.cmdDisp.seqCmdStatus -> schedulerSeq.cmdResponseIn
+      schedulerSeq.getTlmChan -> CdhCore.tlmSend.TlmGet
+      schedulerSeq.getParam -> FileHandlingCfdp.prmDb.getPrm
+    }
+
+    include "OperationalPackets.fppi"
+
+    connections DpCompression {
+      # DpWriter calls processing port n for a container with bit n of its processing types set
+      # (Fw.DpCfg.ProcType.PROC_TYPE_ZLIB_DEFLATE is bit 0)
+      DataProducts.dpWriter.procBufferSendOut[0] -> DpCompression.dpCompressProc.procRequest
     }
 
   }
