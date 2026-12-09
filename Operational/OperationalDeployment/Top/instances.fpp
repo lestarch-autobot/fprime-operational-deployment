@@ -76,11 +76,11 @@ module Operational {
 
   @ WebAssembly sequencer reserved for the sequence scheduler of phase I-b. It is not in the seqDispatcher
   @ pool, so a sequence the scheduler starts always finds it free. Until the scheduler exists it is
-  @ commanded directly.
+  @ commanded directly. Its priority is above the pool sequencers so that they cannot delay it.
   instance schedulerSeq: Svc.WasmSequencer base id 0x10008000 \
     queue size Default.QUEUE_SIZE \
     stack size Default.STACK_SIZE \
-    priority 17 \
+    priority 21 \
   {
     phase Fpp.ToCpp.Phases.configComponents """
     Operational::schedulerSeq.configure(Svc::WasmSequencer::Config(), mallocator);

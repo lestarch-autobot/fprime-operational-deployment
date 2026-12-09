@@ -44,8 +44,8 @@ Native (camera interface is built when libcamera and libjpeg are installed, else
 fprime-util generate && fprime-util build
 ```
 
-Data product compression needs zlib (`zlib1g-dev`). Without it the generation step fails, because the
-topology imports `DpCompression.Subtopology`.
+Data product compression needs zlib (`zlib1g-dev`). Without it F´ leaves the subtopology out and the build stops at
+`symbol DpCompression is not defined`.
 
 Cross-compiled for the Pi, as the
 [RpiCameraManager SDD](lib/fprime-sensors/fprime-sensors/RpiCamera/Components/RpiCameraManager/docs/sdd.md)
@@ -81,17 +81,21 @@ loss, corruption or com window, so the emulator forwards every frame and counts 
 (`fprime-link-emulator-ctl status`). Its control channel has no authentication: keep it on loopback.
 
 The process connects as a TCP client. Files commanded from the ground and the parameter database
-are confined to its working directory. Copy a parameter database there as `PrmDb.dat` to configure CFDP
-(`Operational/project/config/PrmDb.json` is the source; compile it with
-`fprime-prm-write dat PrmDb.json --dictionary <dictionary>`).
+are confined to its working directory. The build writes the parameter database `PrmDb.dat` beside the
+binary from `Operational/project/config/PrmDb.json`; run the process in a directory that holds it.
 
 CFDP channel 0 carries all transfers with the ground. Channel 1 shares its downlink queue and receives no
 uplinked PDUs, so use it for class 1 downlink only.
 
 `PrmDb.json` sets `rx_dir` of both channels to `uplink`, a directory the deployment creates in its working
-directory at start-up. CFDP rejects an uplinked file whose destination is outside it, so the destination of
-an uplink is `uplink/<name>`. Without `PrmDb.dat` the default `rx_dir` is empty and CFDP uplink is not
-confined.
+directory at start-up. The destination of an uplink is relative to it: `<name>` is stored as `uplink/<name>`,
+and CFDP rejects an absolute destination or one that leaves the directory (`RxDestPathRejected`). The
+compiled-in `rx_dir` of `CfdpManager` is empty and accepts any destination, so without `PrmDb.dat` CFDP
+uplink is not confined; the process prints a warning at start-up in that case.
+
+The project raises `FW_CMD_STRING_MAX_SIZE` from 40 to 200 (`FpConstants.fpp`). With the default, a command
+with a longer string argument fails with `FORMAT_ERROR`, which includes `cfdpManager.SendFile` of a data
+product (`DpCat/Dp_<id>_<seconds>_<microseconds>.fdp` is 42 characters).
 
 ### Sequences
 

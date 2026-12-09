@@ -29,7 +29,10 @@ Svc::ActiveRateGroup::ContextArray rateGroup_1HzContext(0);
 Svc::ActiveRateGroup::ContextArray rateGroup_0_25HzContext(0);
 
 // Relative to the working directory of the process
-const char* const CFDP_RX_DIRECTORY = "uplink";
+constexpr const char* CFDP_RX_DIRECTORY = "uplink";
+
+// Parameter file that carries rx_dir: the build writes it beside the binary from PrmDb.json
+constexpr const char* PARAMETER_FILE = "PrmDb.dat";
 
 enum TopologyConstants {
     COMM_PRIORITY = 34,
@@ -58,7 +61,17 @@ void configureTopology() {
 
     // Directory that receives CFDP uplinks: the rx_dir of both channels in PrmDb.json. CfdpManager
     // rejects a destination outside it, and does not create it.
-    (void)Os::FileSystem::createDirectory(CFDP_RX_DIRECTORY);
+    const Os::FileSystem::Status directoryStatus = Os::FileSystem::createDirectory(CFDP_RX_DIRECTORY);
+    if ((directoryStatus != Os::FileSystem::OP_OK) && (directoryStatus != Os::FileSystem::ALREADY_EXISTS)) {
+        Fw::Logger::log("[WARNING] Cannot create %s (status %d): CFDP uplinks will fail\n", CFDP_RX_DIRECTORY,
+                        static_cast<int>(directoryStatus));
+    }
+
+    // The compiled-in rx_dir of CfdpManager is empty, which accepts any destination
+    if (!Os::FileSystem::exists(PARAMETER_FILE)) {
+        Fw::Logger::log("[WARNING] No %s in the working directory: CFDP uplink is NOT confined to %s\n", PARAMETER_FILE,
+                        CFDP_RX_DIRECTORY);
+    }
 }
 
 void setupTopology(const TopologyState& state) {

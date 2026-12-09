@@ -13,6 +13,10 @@ writes selected readings into a data product container that it sends to the data
   (`RECORD_COUNT = 100`), the larger of the two record types.
 - BMP280 and IMU records share one container in arrival order. The container is sent when it holds 100 records.
 - `STOP_SERIALIZING` sends a partly filled container.
+- Each container is marked with processing type `PROC_TYPE_ZLIB_DEFLATE`. When processing port 0 of `DpWriter`
+  is connected to a compressor (as in `OperationalDeployment`), the stored product holds
+  `Svc.DpCompressProc.CompressionRecord` records in place of the records below, and `fprime-dp decode`
+  decompresses them. When the port is not connected the product is written uncompressed.
 - When no data product buffer is available the reading is dropped and `DpMemoryFail` is emitted once; it is
   emitted again only after a container has been obtained or recording has been restarted.
 
@@ -25,6 +29,7 @@ writes selected readings into a data product container that it sends to the data
 | SDP-003 | The component shall send a container when it holds `RECORD_COUNT` records. | Unit test |
 | SDP-004 | The component shall send a partly filled container when commanded to stop. | Unit test |
 | SDP-005 | The component shall report a failure to obtain a data product buffer once per outage. | Unit test (first failure), inspection (suppression of repeats) |
+| SDP-006 | The component shall request zlib compression of each container it sends. | Unit test |
 
 ## Ports
 
