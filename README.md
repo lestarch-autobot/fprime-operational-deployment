@@ -108,15 +108,15 @@ the sequence ends.
 
 ### Health
 
-`CdhCore.health` pings every component that has ping ports; a missed ping is reported and stops the watchdog
-stroke. `Svc.WasmSequencer` and `Svc.SeqDispatcher` have no ping ports at the pinned F´ revision, so the
+`CdhCore.health` pings every component that has ping ports; a missed ping is reported
+(`HLTH_PING_WARN`, then the FATAL `HLTH_PING_LATE`); the deployment connects no watchdog. `Svc.WasmSequencer` and `Svc.SeqDispatcher` have no ping ports at the pinned F´ revision, so the
 three sequencers and the dispatcher are not pinged. A hung sequencer is still caught: its queue of 10 Hz
 `checkTimers` calls overflows and asserts. A hung dispatcher is only caught when its queue overflows.
 
 ### Rate groups
 
 `Operational/project/config/AcConstants.fpp` raises `ActiveRateGroupOutputPorts` from 10 to 16. The 10 Hz
-group uses 8 ports, the 1 Hz group 10 and the 0.25 Hz group 1.
+group uses 8 ports, the 1 Hz group 10 and the 0.25 Hz group 6.
 
 ### Data product retention
 
@@ -158,6 +158,9 @@ deployment loads it from its working directory. Without that file the default of
 which is an empty `rx_dir` that accepts any destination; the deployment prints a warning at start-up. A
 class 1 uplink is unacknowledged, so YAMCS reports a refused file as `COMPLETED`: the event is the only
 evidence.
+
+CFDP channel 0 carries all transfers with the ground. Channel 1 shares its downlink queue and receives no
+uplinked PDUs, so use it for class 1 downlink only.
 
 ### Ground tooling
 

@@ -47,7 +47,9 @@ fprime-operational-ground cmd DataProducts.dpCat.START_XMIT_CATALOG wait=NO_WAIT
 fprime-operational-ground dp-fetch --output products --jpeg     # products/<name>.jpg
 ```
 
-- `--dictionary` decodes a product to JSON with `fprime-dp`, which also decompresses it.
+- `fprime-operational-ground <command> --help` lists every option of a command.
+- `--dictionary` decodes a product to JSON with `fprime-dp`, which also decompresses it. `--jpeg` takes
+  precedence over it.
 - `--jpeg` writes the picture of a camera product; any other product fails the command.
 - The destination of `uplink` is relative to the receive directory of the deployment (`uplink/`). Class 1 is
   unacknowledged: `COMPLETED` means the ground sent the file, and a destination the deployment refused shows

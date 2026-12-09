@@ -27,7 +27,9 @@ def camera(jpeg: bytes, jpeg_id: int = 11) -> bytes:
 
 
 def test_parse_reads_header_fields_and_data():
-    parsed = products.parse(product(b"abc", products.PROC_TYPE_ZLIB_DEFLATE))
+    parsed = products.parse(
+        product(b"abc", 0x01)
+    )  # Fw.DpCfg.ProcType.PROC_TYPE_ZLIB_DEFLATE
     assert (
         parsed.container_id,
         parsed.priority,
@@ -39,6 +41,9 @@ def test_parse_reads_header_fields_and_data():
 
 def test_parse_reports_uncompressed():
     assert not products.parse(product(b"abc")).compressed
+    assert not products.parse(
+        product(b"abc", 0x06)
+    ).compressed  # other processing types
 
 
 @pytest.mark.parametrize(

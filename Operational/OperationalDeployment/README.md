@@ -30,8 +30,11 @@ fprime-gds
 To run the ground system and the emulator without starting the application:
 ```
 cd Operational/OperationalDeployment
-fprime-gds --no-app
+fprime-gds --no-app --app=
 ```
+
+`--app=` clears the `app` path that `fprime-gds.yml` sets: with fprime-gds 4.4.0, `--no-app` alone stops at
+`'str' object has no attribute 'name'` when a configuration file names the application.
 
 The application binary may then be run independently from the created 'bin' directory, which also holds
 `PrmDb.dat`:

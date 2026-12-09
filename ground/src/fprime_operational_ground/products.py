@@ -21,7 +21,7 @@ IMAGE_INFO = struct.Struct(
 )  # width, height, quality, exposure time, analog gain
 COUNT = struct.Struct(">Q")
 PACKET_DESCRIPTOR_DP = 5  # ComCfg.Apid.FW_PACKET_DP
-PROC_TYPE_ZLIB_DEFLATE = 0x04  # Fw.DpCfg.ProcType
+PROC_TYPE_ZLIB_DEFLATE = 0x01  # Fw.DpCfg.ProcType.PROC_TYPE_ZLIB_DEFLATE
 
 
 class ProductError(Exception):

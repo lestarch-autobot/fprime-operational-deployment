@@ -97,10 +97,19 @@ def _dp_fetch(args) -> int:
     args.output.mkdir(parents=True, exist_ok=True)
     names = args.names or [item.name for item in session.downlinked(args.substring)]
     failed = 0
+    written = set()
     for name in names:
         packet = session.fetch(name, timeout=args.timeout)
         # YAMCS names "./DpCat/Dp_1.fdp" as "._DpCat_Dp_1.fdp": drop the leading dot, which hides the file
         path = args.output / Path(name).name.lstrip("._")
+        if path == args.output or path in written:
+            print(
+                f"{name}: no usable or a repeated file name, not written",
+                file=sys.stderr,
+            )
+            failed += 1
+            continue
+        written.add(path)
         path.write_bytes(packet)
         failed += _check(path, packet, args.dictionary, args.jpeg)
     return 1 if failed else 0

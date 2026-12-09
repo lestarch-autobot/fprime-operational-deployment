@@ -8,6 +8,9 @@
 command-line-options:
   app: ../../build-artifacts/Linux/Operational_OperationalDeployment/bin/Operational_OperationalDeployment
   framing-selection: space-packet-space-data-link
+  # Loopback only, so that a deployment cannot reach the GDS around the emulator from another host
+  ip-address: 127.0.0.1
   link-emulator-flight: listen:127.0.0.1:50001
   link-emulator-config: link/link-emulator.yml
+  # Same port as link-emulator-flight
   application-arguments: ["-a", "127.0.0.1", "-p", "50001"]

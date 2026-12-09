@@ -11,7 +11,7 @@ fprime-gds --gui none &                # reads fprime-gds.yml: GDS, link emulato
 pytest test/int --dictionary <OperationalDeploymentTopologyDictionary.json>
 ```
 
-On a Raspberry Pi, start the GDS with `--no-app`, give the emulator an address the Pi can reach
+On a Raspberry Pi, start the GDS with `--no-app --app=` (`--app=` clears the path set in `fprime-gds.yml`), give the emulator an address the Pi can reach
 (`--link-emulator-flight listen:<address>:50001`) and start the deployment against it.
 
 | Variable | Meaning | Default |
