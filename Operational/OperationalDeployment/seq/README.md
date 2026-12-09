@@ -3,6 +3,9 @@
 F Prime sequences for this deployment, compiled to WebAssembly and run on board by
 [`Svc::WasmSequencer`](https://github.com/nasa/fprime).
 
+The deployment has three sequencers. `Operational.seqDispatcher.RUN` gives a sequence to the first free one of
+`wasmSeq1` and `wasmSeq2`; `Operational.schedulerSeq` is outside that pool and is run with its own `RUN`.
+
 ## Dependencies
 
 1. Install Rust: https://doc.rust-lang.org/cargo/getting-started/installation.html
@@ -30,7 +33,7 @@ fprime-wasm build
 ```
 
 Builds `.wasm` binaries to `target/wasm32v1-none/release/*.wasm`.
-These binaries can be uplinked and executed on-board using the WasmSequencer.
+These binaries can be uplinked and executed on-board by one of the sequencers.
 
 > ![NOTE]
 > `fprime-wasm build/test` are wrappers around the Cargo tool and will

@@ -65,33 +65,31 @@ The binary is `build-artifacts/aarch64-clang-linux/Operational_OperationalDeploy
 
 ## Running
 
-The standard run puts the link emulator between the deployment and the ground:
+The standard run puts the link emulator between the deployment and the ground. It is full width and
+lossless: [`link-emulator.yml`](Operational/OperationalDeployment/link/link-emulator.yml) sets no rate limit,
+delay, loss, corruption or com window, so the emulator forwards every frame and counts it by packet type
+(`fprime-link-emulator-ctl status`). Its control channel has no authentication: keep it on loopback.
+
+```text
+deployment --tcp--> fprime-link-emulator --tcp--> fprime-gds, or fprime-comm-bridge --udp--> YAMCS
+```
+
+| Ground | Command | What starts the emulator |
+| --- | --- | --- |
+| F´ GDS, native build | `fprime-gds` in `Operational/OperationalDeployment` | The GDS plugin of fprime-link-emulator, configured in [`fprime-gds.yml`](Operational/OperationalDeployment/fprime-gds.yml); the GDS also starts the deployment against it |
+| YAMCS | `fprime-operational-ground up --dictionary <dictionary> --link-config Operational/OperationalDeployment/link/link-emulator.yml --flight listen:<address>:<port>` | The [ground tooling](ground/README.md), because `fprime-yamcs` does not load GDS plugins |
+
+On the Pi, from a directory that holds the binary and `PrmDb.dat`:
 
 ```shell
-# On the ground host: --flight is where the deployment connects, --ground is the GDS or the comm bridge
-fprime-link-emulator -c Operational/OperationalDeployment/link/link-emulator.yml \
-    --flight listen:<address>:<emulator port> --ground connect:<ground address>:<ground TCP port> \
-    --dictionary <dictionary>
-# On the Pi
 ./Operational_OperationalDeployment -a <emulator address> -p <emulator port>
 ```
 
-[`link-emulator.yml`](Operational/OperationalDeployment/link/link-emulator.yml) sets no rate limit, delay,
-loss, corruption or com window, so the emulator forwards every frame and counts it by packet type
-(`fprime-link-emulator-ctl status`). Its control channel has no authentication: keep it on loopback.
+`fprime-gds --disable-link-emulator --ip-port 50001` runs the native deployment without the emulator.
 
-The process connects as a TCP client. Files commanded from the ground and the parameter database
-are confined to its working directory. The build writes the parameter database `PrmDb.dat` beside the
-binary from `Operational/project/config/PrmDb.json`; run the process in a directory that holds it.
-
-CFDP channel 0 carries all transfers with the ground. Channel 1 shares its downlink queue and receives no
-uplinked PDUs, so use it for class 1 downlink only.
-
-`PrmDb.json` sets `rx_dir` of both channels to `uplink`, a directory the deployment creates in its working
-directory at start-up. The destination of an uplink is relative to it: `<name>` is stored as `uplink/<name>`,
-and CFDP rejects an absolute destination or one that leaves the directory (`RxDestPathRejected`). The
-compiled-in `rx_dir` of `CfdpManager` is empty and accepts any destination, so without `PrmDb.dat` CFDP
-uplink is not confined; the process prints a warning at start-up in that case.
+One deployment is one test. A run starts with an empty YAMCS archive and an empty `DpCat` on board, so that
+its record holds that run only: give each run its own `--yamcs-data-dir` and keep the directory of the
+previous run rather than deleting it.
 
 The project raises `FW_CMD_STRING_MAX_SIZE` from 40 to 200 (`FpConstants.fpp`). With the default, a command
 with a longer string argument fails with `FORMAT_ERROR`, which includes `cfdpManager.SendFile` of a data
@@ -103,6 +101,32 @@ product (`DpCat/Dp_<id>_<seconds>_<microseconds>.fdp` is 42 characters).
 `wasmSeq2`, and reports `NoAvailableSequencers` when both are running. `Operational.schedulerSeq` is not in
 that pool: it is reserved for the sequence scheduler of phase I-b, so that a scheduled sequence never waits
 for an operator sequence. Until the scheduler exists nothing starts it except its own `RUN` command.
+
+Both pool sequencers keep their own commands (`wasmSeq1.RUN`, ...). The dispatcher is told of a sequence
+started that way: it reports `UnexpectedSequenceStarted` (WARNING_LO) and counts the sequencer as busy until
+the sequence ends.
+
+### Health
+
+`CdhCore.health` pings every component that has ping ports; a missed ping is reported and stops the watchdog
+stroke. `Svc.WasmSequencer` and `Svc.SeqDispatcher` have no ping ports at the pinned F´ revision, so the
+three sequencers and the dispatcher are not pinged. A hung sequencer is still caught: its queue of 10 Hz
+`checkTimers` calls overflows and asserts. A hung dispatcher is only caught when its queue overflows.
+
+### Rate groups
+
+`Operational/project/config/AcConstants.fpp` raises `ActiveRateGroupOutputPorts` from 10 to 16. The 10 Hz
+group uses 8 ports, the 1 Hz group 10 and the 0.25 Hz group 1.
+
+### Data product retention
+
+Nothing deletes a data product automatically. `DataProducts.dpCat` skips a transmitted product when the
+catalog is rebuilt, but the file stays on the SD card until `DataProducts.dpCat.DELETE_DP` (container id and
+time tag) removes it; the command is refused for the product being transmitted. The catalog holds 127
+products (`DP_MAX_FILES`): beyond that `BUILD_CATALOG` reports `CatalogFull` and a new product
+`DpCatalogFull`, and the product is neither catalogued nor downlinked until slots are freed and the catalog
+is rebuilt. The state file of transmitted products has the same 127 slots. A long run therefore has to
+delete products after their downlink, from the ground or from a sequence.
 
 ### Telemetry
 
@@ -123,8 +147,23 @@ it commands and monitors the deployment but cannot transfer files.
 starts `fprime-comm-bridge`, which ships with `fprime-gds`, to convert the TCP stream of the deployment to the
 UDP links of YAMCS (`tm-frame-aggregator` framing). YAMCS provides the CFDP entity:
 data products requested with `DataProducts.dpCat.BUILD_CATALOG` and `START_XMIT_CATALOG` arrive in its
-`cfdpDown` bucket. A camera product is decoded to a JPEG with
-`lib/fprime-sensors/fprime-sensors/RpiCamera/Components/RpiCameraManager/test/int/extract_jpeg.py`.
+`cfdpDown` bucket.
+
+### CFDP uplink confinement
+
+`PrmDb.json` sets `rx_dir` of both CFDP channels to `uplink`: a file uplinked to `name` is stored as
+`uplink/name`, and a destination that leaves that directory (`/tmp/x`, `../x`) is refused with
+`cfdpManager.RxDestPathRejected`. The build writes the parameters to `PrmDb.dat` beside the binary, and the
+deployment loads it from its working directory. Without that file the default of the framework applies,
+which is an empty `rx_dir` that accepts any destination; the deployment prints a warning at start-up. A
+class 1 uplink is unacknowledged, so YAMCS reports a refused file as `COMPLETED`: the event is the only
+evidence.
+
+### Ground tooling
+
+[`ground`](ground/README.md) is the pip package `fprime-operational-ground` (`pip install ./ground`): it
+starts the YAMCS run with the link emulator, sends commands, reads events and telemetry, uplinks files by
+CFDP, and downloads, checks and decodes the downlinked data products, including the JPEG of a camera product.
 
 ## Testing
 
@@ -140,8 +179,8 @@ data products requested with `DataProducts.dpCat.BUILD_CATALOG` and `START_XMIT_
 subtopology: a 600 kB picture is about 600 CFDP PDUs, and the defaults run out of buffers. `PrmDb.json` limits
 CFDP to 16 PDUs per 1 Hz cycle.
 
-Command string arguments hold 40 characters (`FW_CMD_STRING_MAX_SIZE`), which bounds the file names given to
-`Operational.seqDispatcher.RUN` and the sequencers' `RUN` and `LOAD`.
+Command string arguments hold 200 characters (`FW_CMD_STRING_MAX_SIZE`, see above), which bounds the file
+names given to `Operational.seqDispatcher.RUN` and the sequencers' `RUN` and `LOAD`.
 
 `Operational/project/config/CommandDispatcherImplCfg.hpp` raises the opcode table of the command dispatcher
 from 150 to 256 entries: the deployment registers 197 commands, 20 of them per sequencer.

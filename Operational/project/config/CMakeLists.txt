@@ -4,6 +4,7 @@
 # Configuration overrides for F Prime subtopologies and components.
 # ComCcsdsConfig: communication buffer counts sized for CFDP downlink of camera data products.
 # CommandDispatcherImplCfg: opcode table sized for the commands of this deployment.
+# AcConstants: ActiveRateGroupOutputPorts raised to 16 (copy of lib/fprime/default/config at the submodule revision).
 # FpConstants: FW_CMD_STRING_MAX_SIZE sized for file paths (copy of lib/fprime/default/config at the submodule revision).
 # CdhCoreTlmConfig: CdhCore.tlmSend is Svc.TlmPacketizer instead of Svc.TlmChan.
 ####
@@ -12,6 +13,7 @@ register_fprime_config(
         "${CMAKE_CURRENT_LIST_DIR}/CdhCoreTlmConfig.fpp"
         "${CMAKE_CURRENT_LIST_DIR}/ComCcsdsConfig.fpp"
         "${CMAKE_CURRENT_LIST_DIR}/CommandDispatcherImplCfg.hpp"
+        "${CMAKE_CURRENT_LIST_DIR}/AcConstants.fpp"
         "${CMAKE_CURRENT_LIST_DIR}/FpConstants.fpp"
     INTERFACE
 )

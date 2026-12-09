@@ -18,34 +18,36 @@ fprime-util build
 
 ## Running the application and F' GDS
 
-The following command will spin up the F' GDS as well as run the application binary and the components necessary for the GDS and application to communicate.
+`fprime-gds` in this directory starts the F' GDS, the link emulator (through its GDS plugin) and the
+application binary of the native build. [`fprime-gds.yml`](fprime-gds.yml) holds the options: the GDS listens
+on port 50000, the emulator on 50001 in front of it, and the application connects to the emulator.
 
 ```
 cd Operational/OperationalDeployment
 fprime-gds
 ```
 
-
-To run the ground system without starting the OperationalDeployment app:
+To run the ground system and the emulator without starting the application:
 ```
-
 cd Operational/OperationalDeployment
 fprime-gds --no-app
 ```
 
-The application binary may then be run independently from the created 'bin' directory.
+The application binary may then be run independently from the created 'bin' directory, which also holds
+`PrmDb.dat`:
 
 ```
 cd build-artifacts/<platform>/Operational_OperationalDeployment/bin/
-./Operational_OperationalDeployment -a 127.0.0.1 -p 50000
+./Operational_OperationalDeployment -a 127.0.0.1 -p 50001
 ```
 
+`fprime-gds --disable-link-emulator --ip-port 50001` leaves the emulator out.
 
 ## This deployment uses F' **core subtopologies** for a modular, reusable architecture:
 
 - **CdhCore**: Command & Data Handling
   - Command dispatching and event management
-  - Event logging and telemetry collection  
+  - Event logging and telemetry packets (`Svc.TlmPacketizer`)
   - Health monitoring system
   - Fatal error handling
 
@@ -63,6 +65,8 @@ cd build-artifacts/<platform>/Operational_OperationalDeployment/bin/
   - Data product cataloging
   - Storage and retrieval capabilities
   - Product metadata management
+
+- **DpCompression**: zlib compression of the data products that request it
 
 - **Bmp280**, **MpuImu**, **NmeaGps**, **RpiCamera** (fprime-sensors): barometer, IMU, GPS and camera
 

@@ -7,7 +7,7 @@ from fprime_gds.common.testing_fw import predicates
 
 TIMEOUT_S = 10
 HARDWARE = os.environ.get("OPERATIONAL_HARDWARE") == "1"
-# Command string arguments hold FW_CMD_STRING_MAX_SIZE (40) characters: keep the path short
+# Command string arguments hold FW_CMD_STRING_MAX_SIZE (200) characters
 WASM = os.environ.get("OPERATIONAL_WASM", "checkout.wasm")
 WAIT_WASM = os.environ.get("OPERATIONAL_WAIT_WASM", "wait.wasm")
 # Packet Version of Top/OperationalPackets.fppi

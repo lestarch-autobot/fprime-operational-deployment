@@ -1,0 +1,259 @@
+"""fprime-operational-ground: command line of the ground tooling."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+from . import __version__, launch, products
+
+
+def _session(args):
+    # yamcs-client is only needed by the commands that talk to YAMCS
+    from .session import Session
+
+    return Session(args.yamcs, args.instance)
+
+
+def _print_events(session, count: int) -> None:
+    for event in session.events(count):
+        print(
+            event.generation_time.strftime("%H:%M:%S"),
+            event.severity,
+            event.source,
+            event.event_type,
+            "|",
+            event.message,
+        )
+
+
+def _up(args) -> int:
+    return launch.run(
+        args.dictionary,
+        args.link_config,
+        args.flight,
+        args.bridge_port,
+        args.link_control,
+        args.logs,
+        args.yamcs_arguments,
+    )
+
+
+def _cmd(args) -> int:
+    session = _session(args)
+    arguments = {}
+    for pair in args.arguments:
+        key, separator, value = pair.partition("=")
+        if not separator:
+            raise SystemExit(f"argument {pair!r}: expected name=value")
+        arguments[key] = session_argument(value)
+    command = session.command(args.name, **arguments)
+    print("sent", command.name, command.id)
+    time.sleep(args.wait)
+    _print_events(session, 8)
+    return 0
+
+
+def session_argument(text: str):
+    from .session import parse_argument
+
+    return parse_argument(text)
+
+
+def _events(args) -> int:
+    _print_events(_session(args), args.count)
+    return 0
+
+
+def _tlm(args) -> int:
+    for name, value in _session(args).telemetry(*args.substrings):
+        print(name, "=", value)
+    return 0
+
+
+def _uplink(args) -> int:
+    session = _session(args)
+    state = session.uplink(
+        args.file.read_bytes(), args.destination, reliable=args.reliable
+    )
+    print(args.destination, "->", state)
+    if not args.reliable:
+        print("class 1 is unacknowledged: check the events for RxDestPathRejected")
+    _print_events(session, 5)
+    return 0 if state == "COMPLETED" else 1
+
+
+def _dp_list(args) -> int:
+    for item in _session(args).downlinked(args.substring):
+        print(item.name, item.size)
+    return 0
+
+
+def _dp_fetch(args) -> int:
+    session = _session(args)
+    args.output.mkdir(parents=True, exist_ok=True)
+    names = args.names or [item.name for item in session.downlinked(args.substring)]
+    failed = 0
+    for name in names:
+        packet = session.fetch(name, timeout=args.timeout)
+        # YAMCS names "./DpCat/Dp_1.fdp" as "._DpCat_Dp_1.fdp": drop the leading dot, which hides the file
+        path = args.output / Path(name).name.lstrip("._")
+        path.write_bytes(packet)
+        failed += _check(path, packet, args.dictionary, args.jpeg)
+    return 1 if failed else 0
+
+
+def _check(path: Path, packet: bytes, dictionary: Path | None, jpeg: bool) -> int:
+    try:
+        product = products.parse(packet)
+    except products.ProductError as error:
+        print(f"{path}: INVALID: {error}")
+        return 1
+    print(
+        f"{path}: container {product.container_id:#x} time {product.seconds}.{product.microseconds:06d} "
+        f"{len(product.data)} data bytes{' (compressed)' if product.compressed else ''}, hashes pass"
+    )
+    if jpeg:
+        try:
+            image, info = products.extract_jpeg(packet)
+        except products.ProductError as error:
+            print(f"{path}: no JPEG: {error}")
+            return 1
+        path.with_suffix(".jpg").write_bytes(image)
+        print(f"{path.with_suffix('.jpg')}: {json.dumps(info)}")
+    elif dictionary is not None:
+        print(f"{products.decode(path, dictionary)}: decoded")
+    return 0
+
+
+def _dp_check(args) -> int:
+    failed = sum(
+        _check(path, path.read_bytes(), args.dictionary, args.jpeg)
+        for path in args.files
+    )
+    return 1 if failed else 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="fprime-operational-ground", description=__doc__
+    )
+    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument(
+        "--yamcs", default="localhost:8090", help="YAMCS HTTP address (%(default)s)"
+    )
+    parser.add_argument(
+        "--instance", default="fprime-project", help="YAMCS instance (%(default)s)"
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    up = commands.add_parser(
+        "up", help="run fprime-yamcs and the link emulator until interrupted"
+    )
+    up.add_argument("--dictionary", type=Path, required=True)
+    up.add_argument(
+        "--flight",
+        default="listen:127.0.0.1:50001",
+        metavar="MODE:HOST:PORT",
+        help="endpoint of the link emulator the flight software uses (%(default)s)",
+    )
+    up.add_argument(
+        "--bridge-port",
+        type=int,
+        default=50000,
+        help="loopback TCP port of fprime-comm-bridge (%(default)s)",
+    )
+    up.add_argument("--link-config", type=Path, help="link emulator configuration file")
+    up.add_argument(
+        "--link-control",
+        default="127.0.0.1:50100",
+        help="link emulator control channel (%(default)s)",
+    )
+    up.add_argument("--logs", type=Path, default=Path("logs"))
+    up.add_argument(
+        "yamcs_arguments",
+        nargs=argparse.REMAINDER,
+        help="after --: further fprime-yamcs arguments, e.g. --yamcs-data-dir",
+    )
+    up.set_defaults(function=_up)
+
+    cmd = commands.add_parser(
+        "cmd", help="send a command, then print the latest events"
+    )
+    cmd.add_argument("name", help="e.g. CdhCore.cmdDisp.CMD_NO_OP")
+    cmd.add_argument("arguments", nargs="*", metavar="name=value")
+    cmd.add_argument(
+        "--wait",
+        type=float,
+        default=3.0,
+        help="seconds before the events are read (%(default)s)",
+    )
+    cmd.set_defaults(function=_cmd)
+
+    events = commands.add_parser("events", help="print the latest events")
+    events.add_argument("count", nargs="?", type=int, default=15)
+    events.set_defaults(function=_events)
+
+    tlm = commands.add_parser(
+        "tlm", help="print the channels whose name holds a substring"
+    )
+    tlm.add_argument("substrings", nargs="+")
+    tlm.set_defaults(function=_tlm)
+
+    uplink = commands.add_parser("uplink", help="uplink a file by CFDP")
+    uplink.add_argument("file", type=Path)
+    uplink.add_argument(
+        "destination", help="path on board, relative to the CFDP receive directory"
+    )
+    uplink.add_argument(
+        "--reliable", action="store_true", help="CFDP class 2 instead of class 1"
+    )
+    uplink.set_defaults(function=_uplink)
+
+    dp_list = commands.add_parser("dp-list", help="list the downlinked files")
+    dp_list.add_argument("substring", nargs="?", default="")
+    dp_list.set_defaults(function=_dp_list)
+
+    dp_fetch = commands.add_parser(
+        "dp-fetch", help="download downlinked data products and check them"
+    )
+    dp_fetch.add_argument(
+        "names", nargs="*", help="object names (default: all that match --substring)"
+    )
+    dp_fetch.add_argument("--substring", default=".fdp")
+    dp_fetch.add_argument("--output", type=Path, default=Path("products"))
+    dp_fetch.add_argument(
+        "--timeout", type=float, default=0.0, help="seconds to wait for a named object"
+    )
+    dp_fetch.add_argument(
+        "--dictionary", type=Path, help="decode to JSON with fprime-dp"
+    )
+    dp_fetch.add_argument(
+        "--jpeg", action="store_true", help="camera products: write the JPEG"
+    )
+    dp_fetch.set_defaults(function=_dp_fetch)
+
+    dp_check = commands.add_parser("dp-check", help="check local data product files")
+    dp_check.add_argument("files", nargs="+", type=Path)
+    dp_check.add_argument(
+        "--dictionary", type=Path, help="decode to JSON with fprime-dp"
+    )
+    dp_check.add_argument(
+        "--jpeg", action="store_true", help="camera products: write the JPEG"
+    )
+    dp_check.set_defaults(function=_dp_check)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    if args.command == "up" and args.yamcs_arguments[:1] == ["--"]:
+        args.yamcs_arguments = args.yamcs_arguments[1:]
+    return args.function(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

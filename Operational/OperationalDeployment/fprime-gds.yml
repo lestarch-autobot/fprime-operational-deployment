@@ -1,4 +1,13 @@
 # Configuration of the F´ GDS when it is launched from this directory.
 # The deployment downlinks CCSDS TM frames and takes CCSDS TC frames over TCP.
+# The GDS plugin of fprime-link-emulator starts the emulator in front of the GDS (port 50000), and the
+# deployment is started against the emulator (port 50001) instead: the standard run, full width and lossless.
+# "fprime-gds --disable-link-emulator --ip-port 50001" runs without the emulator.
+# "app" is named because the build puts PrmDb.dat beside the binary, which defeats the automatic detection
+# (native Linux build; paths are relative to this directory).
 command-line-options:
+  app: ../../build-artifacts/Linux/Operational_OperationalDeployment/bin/Operational_OperationalDeployment
   framing-selection: space-packet-space-data-link
+  link-emulator-flight: listen:127.0.0.1:50001
+  link-emulator-config: link/link-emulator.yml
+  application-arguments: ["-a", "127.0.0.1", "-p", "50001"]

@@ -235,6 +235,6 @@ telemetry packets OperationalPackets {
   CdhCore.version.CustomVersion30
   CdhCore.version.CustomVersion31
   CdhCore.version.CustomVersion32
-  # 1648 bytes: larger than a com buffer. Read the parameter with FileHandlingCfdp.prmDb instead.
+  # 1648 bytes: larger than a com buffer. The values are those of PrmDb.json.
   FileHandlingCfdp.cfdpManager.PRM_CHANNEL_CONFIG
 }
