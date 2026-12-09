@@ -1,0 +1,32 @@
+{
+    "FileHandlingCfdp.cfdpManager": {
+        "ChannelConfig": [
+            {
+                "ack_limit": 10,
+                "nack_limit": 10,
+                "ack_timer": 2,
+                "inactivity_timer": 120,
+                "dequeue_enabled": "ENABLED",
+                "move_dir": "",
+                "max_outgoing_pdus_per_cycle": 16,
+                "tmp_dir": "/tmp",
+                "fail_dir": "/fail",
+                "rx_dir": "",
+                "rx_keep_incomplete": "KEEP"
+            },
+            {
+                "ack_limit": 10,
+                "nack_limit": 10,
+                "ack_timer": 2,
+                "inactivity_timer": 120,
+                "dequeue_enabled": "ENABLED",
+                "move_dir": "",
+                "max_outgoing_pdus_per_cycle": 16,
+                "tmp_dir": "/tmp",
+                "fail_dir": "/fail",
+                "rx_dir": "",
+                "rx_keep_incomplete": "KEEP"
+            }
+        ]
+    }
+}

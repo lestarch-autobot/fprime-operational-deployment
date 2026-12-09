@@ -1,0 +1,107 @@
+"""Integration tests of OperationalDeployment through the F Prime GDS. See README.md."""
+
+import os
+
+import pytest
+from fprime_gds.common.testing_fw import predicates
+
+TIMEOUT_S = 10
+HARDWARE = os.environ.get("OPERATIONAL_HARDWARE") == "1"
+# Command string arguments hold FW_CMD_STRING_MAX_SIZE (40) characters: keep the path short
+WASM = os.environ.get("OPERATIONAL_WASM", "checkout.wasm")
+hardware = pytest.mark.skipif(not HARDWARE, reason="OPERATIONAL_HARDWARE is not 1")
+
+
+def command(api, name, args=None, timeout=TIMEOUT_S):
+    api.send_and_assert_command(name, args or [], max_delay=timeout)
+
+
+def test_noop(fprime_test_api):
+    """TC framing uplink, command dispatch and the event downlink over TM framing"""
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "CdhCore.cmdDisp.CMD_NO_OP")
+    fprime_test_api.assert_event("CdhCore.cmdDisp.NoOpReceived", timeout=TIMEOUT_S)
+
+
+def test_telemetry(fprime_test_api):
+    """Telemetry downlink over TM framing"""
+    fprime_test_api.clear_histories()
+    # Channels are downlinked when they change
+    command(fprime_test_api, "CdhCore.cmdDisp.CMD_NO_OP")
+    fprime_test_api.assert_telemetry("CdhCore.cmdDisp.CommandsDispatched", timeout=TIMEOUT_S)
+
+
+def test_com_logger_dp(fprime_test_api):
+    """ComLoggerDp records the downlinked packets into data products that DpWriter stores"""
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "Operational.comLoggerDp.StartComDp", [5, 10])
+    fprime_test_api.assert_event("Operational.comLoggerDp.ComDpStarted", timeout=TIMEOUT_S)
+    try:
+        fprime_test_api.assert_event("DataProducts.dpWriter.FileWritten", timeout=3 * TIMEOUT_S)
+    finally:
+        command(fprime_test_api, "Operational.comLoggerDp.StopComDp")
+    logged = fprime_test_api.get_telemetry_pred(
+        "Operational.comLoggerDp.NumBuffersLogged", predicates.greater_than_or_equal_to(5)
+    )
+    fprime_test_api.await_telemetry(logged, start=0, timeout=TIMEOUT_S)
+    fprime_test_api.assert_telemetry(logged, start=0, timeout=TIMEOUT_S)
+
+
+@hardware
+def test_sensor_data_products(fprime_test_api):
+    """SensorDataProducer stores BMP280 and IMU readings through the DataProducts subtopology"""
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "Operational.sensorDataProducer.START_SERIALIZING")
+    try:
+        fprime_test_api.assert_event("Operational.sensorDataProducer.DpStarted", timeout=TIMEOUT_S)
+    finally:
+        command(fprime_test_api, "Operational.sensorDataProducer.STOP_SERIALIZING")
+
+
+def test_catalog(fprime_test_api):
+    """DpCatalog builds a catalog of the stored products"""
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "DataProducts.dpCat.BUILD_CATALOG")
+    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", timeout=TIMEOUT_S)
+
+
+def test_wasm_sequence_missing_file(fprime_test_api):
+    """WasmSequencer refuses a sequence file that does not exist"""
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("Operational.wasmSeq.RUN", ["no_such_sequence.wasm", "BLOCK"])
+    fprime_test_api.assert_event("CdhCore.cmdDisp.OpCodeError", timeout=TIMEOUT_S)
+
+
+def test_wasm_sequence(fprime_test_api):
+    """WasmSequencer runs the checkout sequence: events, commands and a telemetry read.
+
+    Without a camera the sequence fails at TAKE_IMAGE, after the dispatcher commands."""
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("Operational.wasmSeq.RUN", [WASM, "NO_BLOCK"])
+    fprime_test_api.assert_event("Operational.wasmSeq.SequenceStarting", timeout=TIMEOUT_S)
+    fprime_test_api.assert_event("CdhCore.cmdDisp.NoOpStringReceived", ["hello from wasm"], timeout=TIMEOUT_S)
+    if HARDWARE:
+        fprime_test_api.assert_event("RpiCamera.rpiCameraManager.ImageCaptured", timeout=3 * TIMEOUT_S)
+        fprime_test_api.assert_event("Operational.wasmSeq.SequenceSucceeded", timeout=TIMEOUT_S)
+
+
+@hardware
+def test_camera(fprime_test_api):
+    """RpiCameraManager takes a picture and DpWriter stores it"""
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "RpiCamera.rpiCameraManager.TAKE_IMAGE", timeout=3 * TIMEOUT_S)
+    fprime_test_api.assert_event("RpiCamera.rpiCameraManager.ImageCaptured", timeout=TIMEOUT_S)
+    fprime_test_api.assert_event("DataProducts.dpWriter.FileWritten", timeout=TIMEOUT_S)
+
+
+@hardware
+def test_sensors(fprime_test_api):
+    """BMP280, MPU IMU and GPS readings are downlinked and physically plausible"""
+    fprime_test_api.clear_histories()
+    bmp = fprime_test_api.assert_telemetry("Bmp280.bmpManager.Reading", timeout=TIMEOUT_S).get_val()
+    assert 80000 < bmp["pressure"] < 110000 and -20 < bmp["temperature"] < 60
+    imu = fprime_test_api.assert_telemetry("MpuImu.imuManager.Reading", timeout=TIMEOUT_S).get_val()
+    gravity = sum(imu["acceleration"][axis] ** 2 for axis in "xyz") ** 0.5
+    assert 0.7 < gravity < 1.3
+    gps = fprime_test_api.assert_telemetry("NmeaGps.gpsManager.Reading", timeout=TIMEOUT_S).get_val()
+    assert -90 <= gps["latitude"] <= 90 and -180 <= gps["longitude"] <= 180

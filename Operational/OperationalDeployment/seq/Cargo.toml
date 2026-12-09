@@ -1,0 +1,36 @@
+[package]
+name = "operational_sequences"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+wasm = []
+
+[dependencies]
+fprime_core = "0.1.10"
+
+[build-dependencies]
+fprime_build = "0.1.10"
+
+[dev-dependencies]
+fprime_test = "0.1.10"
+
+[lib]
+test = false
+bench = false
+
+[[bin]]
+name = "checkout"
+required-features = ["wasm"]
+test = false
+bench = false
+
+# Optimized for smallest size
+[profile.release]
+lto = true
+opt-level = "s"
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true

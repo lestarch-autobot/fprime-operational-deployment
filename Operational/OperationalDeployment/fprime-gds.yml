@@ -1,0 +1,4 @@
+# Configuration of the F´ GDS when it is launched from this directory.
+# The deployment downlinks CCSDS TM frames and takes CCSDS TC frames over TCP.
+command-line-options:
+  framing-selection: space-packet-space-data-link

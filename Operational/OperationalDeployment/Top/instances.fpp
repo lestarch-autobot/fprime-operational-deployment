@@ -1,0 +1,103 @@
+module Operational {
+
+  # ----------------------------------------------------------------------
+  # Base ID Convention
+  # ----------------------------------------------------------------------
+  #
+  # All Base IDs follow the 8-digit hex format: 0xDSSCCxxx
+  #
+  # Where:
+  #   D   = Deployment digit (1 for this deployment)
+  #   SS  = Subtopology digits (00 for main topology, 01-07 for subtopologies)
+  #   CC  = Component digits (00, 01, 02, etc.)
+  #   xxx = Reserved for internal component items (events, commands, telemetry)
+  #
+  # The fprime-sensors subtopologies use 0xD0000000 (Bmp280), 0xD1000000 (RpiCamera),
+  # 0xE0000000 (MpuImu) and 0xF0000000 (NmeaGps).
+
+  # ----------------------------------------------------------------------
+  # Defaults
+  # ----------------------------------------------------------------------
+
+  module Default {
+    constant QUEUE_SIZE = 10
+    constant STACK_SIZE = 64 * 1024
+  }
+
+  # ----------------------------------------------------------------------
+  # Active component instances
+  # ----------------------------------------------------------------------
+
+  # 10Hz rate group (divisor 1 of the 10Hz base clock)
+  instance rateGroup_10Hz: Svc.ActiveRateGroup base id 0x10001000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 43
+
+  # 1Hz rate group (divisor 10 of the 10Hz base clock)
+  instance rateGroup_1Hz: Svc.ActiveRateGroup base id 0x10002000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 42
+
+  # 0.25Hz rate group (divisor 40 of the 10Hz base clock)
+  instance rateGroup_0_25Hz: Svc.ActiveRateGroup base id 0x10003000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 41
+
+  instance cmdSeq: Svc.CmdSequencer base id 0x10004000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 40
+
+  @ Runs WebAssembly sequences (spacewasm)
+  instance wasmSeq: Svc.WasmSequencer base id 0x10005000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 20 \
+  {
+    phase Fpp.ToCpp.Phases.configComponents """
+    Operational::wasmSeq.configure(Svc::WasmSequencer::Config(), mallocator);
+    """
+  }
+
+  @ Records the event and telemetry packets sent to the ground as data products
+  instance comLoggerDp: Svc.ComLoggerDp base id 0x10006000 \
+    queue size 100 \
+    stack size Default.STACK_SIZE \
+    priority 19 \
+  {
+    phase Fpp.ToCpp.Phases.configComponents """
+    // Recording is off at start; a container that is not full is sent after 10 s without a packet
+    Operational::comLoggerDp.configure(false, 0, 0, 10);
+    """
+  }
+
+  # ----------------------------------------------------------------------
+  # Passive component instances
+  # ----------------------------------------------------------------------
+
+  instance chronoTime: Svc.ChronoTime base id 0x10010000
+
+  instance rateGroupDriver: Svc.RateGroupDriver base id 0x10011000
+
+  instance systemResources: Svc.SystemResources base id 0x10012000
+
+  instance timer: Svc.LinuxTimer base id 0x10013000
+
+  instance comDriver: Drv.TcpClient base id 0x10014000
+
+  @ Com adapter between the TM/TC framing and the TCP driver
+  instance comStub: Svc.ComStub base id 0x10015000
+
+  @ Event packets to the downlink queue and to comLoggerDp
+  instance eventSplitter: Svc.ComSplitter base id 0x10016000
+
+  @ Telemetry packets to the downlink queue and to comLoggerDp
+  instance tlmSplitter: Svc.ComSplitter base id 0x10017000
+
+  @ Stores BMP280 and IMU samples as data products
+  instance sensorDataProducer: Components.SensorDataProducer base id 0x10018000
+
+}

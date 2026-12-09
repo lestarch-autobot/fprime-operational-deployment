@@ -1,0 +1,212 @@
+module Operational {
+
+  # ----------------------------------------------------------------------
+  # Symbolic constants for port numbers
+  # ----------------------------------------------------------------------
+
+  enum Ports_RateGroups {
+    rateGroup_10Hz
+    rateGroup_1Hz
+    rateGroup_0_25Hz
+  }
+
+  @ Port index of each data product producer on DataProducts.dpMgr. DpManager answers on
+  @ the index a request arrived on, and the standard subtopology connects index 0 only.
+  enum Ports_DataProducts {
+    camera
+    sensorDataProducer
+    comLoggerDp
+  }
+
+  @ Outputs of the event and telemetry splitters
+  enum Ports_ComSplitter {
+    downlink
+    comLoggerDp
+  }
+
+  deployment topology OperationalDeployment {
+
+  # ----------------------------------------------------------------------
+  # Subtopology imports
+  # ----------------------------------------------------------------------
+    import CdhCore.Subtopology
+    import ComCcsds.FramingSubtopology
+    import DataProducts.Subtopology
+    import FileHandlingCfdp.Subtopology
+    import Bmp280.Subtopology
+    import MpuImu.Subtopology
+    import NmeaGps.Subtopology
+    import RpiCamera.Subtopology
+
+  # ----------------------------------------------------------------------
+  # Instances used in the topology
+  # ----------------------------------------------------------------------
+    instance chronoTime
+    instance rateGroup_10Hz
+    instance rateGroup_1Hz
+    instance rateGroup_0_25Hz
+    instance rateGroupDriver
+    instance systemResources
+    instance timer
+    instance comDriver
+    instance comStub
+    instance cmdSeq
+    instance wasmSeq
+    instance comLoggerDp
+    instance eventSplitter
+    instance tlmSplitter
+    instance sensorDataProducer
+
+  # ----------------------------------------------------------------------
+  # Pattern graph specifiers
+  # ----------------------------------------------------------------------
+
+    command connections instance CdhCore.cmdDisp
+    event connections instance CdhCore.events
+    telemetry connections instance CdhCore.tlmSend
+    text event connections instance CdhCore.textLogger
+    health connections instance CdhCore.$health
+    param connections instance FileHandlingCfdp.prmDb
+    time connections instance chronoTime
+
+  # ----------------------------------------------------------------------
+  # Direct graph specifiers
+  # ----------------------------------------------------------------------
+
+    connections ComCcsds_CdhCore {
+      # Core events and telemetry to the communication queue and to ComLoggerDp
+      CdhCore.events.PktSend -> eventSplitter.comIn
+      eventSplitter.comOut[Ports_ComSplitter.downlink] -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.EVENTS]
+      CdhCore.tlmSend.PktSend -> tlmSplitter.comIn
+      tlmSplitter.comOut[Ports_ComSplitter.downlink] -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.TELEMETRY]
+
+      # Router to Command Dispatcher
+      ComCcsds.fprimeRouter.commandOut -> CdhCore.cmdDisp.seqCmdBuff
+      CdhCore.cmdDisp.seqCmdStatus -> ComCcsds.fprimeRouter.cmdResponseIn
+    }
+
+    connections ComLogger {
+      eventSplitter.comOut[Ports_ComSplitter.comLoggerDp] -> comLoggerDp.comIn
+      tlmSplitter.comOut[Ports_ComSplitter.comLoggerDp] -> comLoggerDp.comIn
+    }
+
+    connections ComCcsds_FileHandlingCfdp {
+      # CFDP PDUs to the communication queue
+      FileHandlingCfdp.cfdpManager.dataOut[0] -> ComCcsds.comQueue.bufferQueueIn[ComCcsds.Ports_ComBufferQueue.FILE]
+      ComCcsds.comQueue.bufferReturnOut[ComCcsds.Ports_ComBufferQueue.FILE] -> FileHandlingCfdp.cfdpManager.dataReturnIn[0]
+
+      # Router to CFDP
+      ComCcsds.fprimeRouter.fileOut -> FileHandlingCfdp.cfdpManager.dataIn[0]
+      FileHandlingCfdp.cfdpManager.dataInReturn[0] -> ComCcsds.fprimeRouter.fileBufferReturnIn
+
+      # CFDP PDU buffers
+      FileHandlingCfdp.cfdpManager.bufferAllocate[0] -> ComCcsds.commsBufferManager.bufferGetCallee
+      FileHandlingCfdp.cfdpManager.bufferDeallocate[0] -> ComCcsds.commsBufferManager.bufferSendIn
+    }
+
+    connections Communications {
+      # ComDriver buffer allocations
+      comDriver.allocate      -> ComCcsds.commsBufferManager.bufferGetCallee
+      comDriver.deallocate    -> ComCcsds.commsBufferManager.bufferSendIn
+
+      # TM/TC framing <-> ComStub (Downlink)
+      ComCcsds.FramingSubtopology.dataOut -> comStub.dataIn
+      comStub.dataReturnOut               -> ComCcsds.FramingSubtopology.dataReturnIn
+      comStub.comStatusOut                -> ComCcsds.FramingSubtopology.comStatusIn
+
+      # ComStub <-> TM/TC framing (Uplink)
+      comStub.dataOut                           -> ComCcsds.FramingSubtopology.dataIn
+      ComCcsds.FramingSubtopology.dataReturnOut -> comStub.dataReturnIn
+
+      # ComDriver <-> ComStub (Uplink)
+      comDriver.$recv             -> comStub.drvReceiveIn
+      comStub.drvReceiveReturnOut -> comDriver.recvReturnIn
+
+      # ComStub <-> ComDriver (Downlink)
+      comStub.drvSendOut -> comDriver.$send
+      comDriver.ready    -> comStub.drvConnected
+    }
+
+    connections FileHandlingCfdp_DataProducts {
+      # Data Products to CFDP
+      DataProducts.dpCat.fileOut -> FileHandlingCfdp.cfdpManager.fileIn
+      FileHandlingCfdp.cfdpManager.fileDoneOut -> DataProducts.dpCat.fileDone
+    }
+
+    connections DataProducts {
+      # RpiCamera images
+      RpiCamera.Subtopology.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.camera]
+      RpiCamera.Subtopology.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.camera]
+      RpiCamera.Subtopology.containerReturnOut -> DataProducts.dpBufferManager.bufferSendIn
+
+      # BMP280 and IMU samples
+      sensorDataProducer.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.sensorDataProducer]
+      sensorDataProducer.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.sensorDataProducer]
+      DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.sensorDataProducer] -> DataProducts.dpBufferManager.bufferGetCallee
+      DataProducts.dpMgr.productSendOut[Ports_DataProducts.sensorDataProducer] -> DataProducts.dpBufferAccumulator.bufferSendInFill
+
+      # Recorded com packets
+      comLoggerDp.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.comLoggerDp]
+      comLoggerDp.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.comLoggerDp]
+      DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.comLoggerDp] -> DataProducts.dpBufferManager.bufferGetCallee
+      DataProducts.dpMgr.productSendOut[Ports_DataProducts.comLoggerDp] -> DataProducts.dpBufferAccumulator.bufferSendInFill
+    }
+
+    connections Sensors {
+      Bmp280.bmpManager.bmpDataPush -> sensorDataProducer.bmpDataIn
+      MpuImu.imuManager.imuDataPush -> sensorDataProducer.imuDataIn
+
+      # Not connected and not exported by NmeaGps.Subtopology
+      NmeaGps.driver.allocate -> NmeaGps.bufferManager.bufferGetCallee
+      NmeaGps.driver.deallocate -> NmeaGps.bufferManager.bufferSendIn
+    }
+
+    connections RateGroups {
+      # timer to drive rate group
+      timer.CycleOut -> rateGroupDriver.CycleIn
+
+      # 10Hz rate group
+      rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_10Hz] -> rateGroup_10Hz.CycleIn
+      rateGroup_10Hz.RateGroupMemberOut[0] -> ComCcsds.comQueue.run
+      rateGroup_10Hz.RateGroupMemberOut[1] -> ComCcsds.aggregator.timeout
+      rateGroup_10Hz.RateGroupMemberOut[2] -> CdhCore.cmdDisp.run
+      rateGroup_10Hz.RateGroupMemberOut[3] -> cmdSeq.schedIn
+      rateGroup_10Hz.RateGroupMemberOut[4] -> wasmSeq.checkTimers
+      rateGroup_10Hz.RateGroupMemberOut[5] -> Bmp280.bmpManager.run
+      rateGroup_10Hz.RateGroupMemberOut[6] -> MpuImu.imuManager.run
+
+      # 1Hz rate group
+      rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_1Hz] -> rateGroup_1Hz.CycleIn
+      rateGroup_1Hz.RateGroupMemberOut[0] -> CdhCore.tlmSend.Run
+      rateGroup_1Hz.RateGroupMemberOut[1] -> CdhCore.$health.Run
+      rateGroup_1Hz.RateGroupMemberOut[2] -> CdhCore.events.run
+      rateGroup_1Hz.RateGroupMemberOut[3] -> systemResources.run
+      rateGroup_1Hz.RateGroupMemberOut[4] -> FileHandlingCfdp.cfdpManager.run1Hz
+      rateGroup_1Hz.RateGroupMemberOut[5] -> FileHandlingCfdp.fileManager.schedIn
+      rateGroup_1Hz.RateGroupMemberOut[6] -> comLoggerDp.schedIn
+      rateGroup_1Hz.RateGroupMemberOut[7] -> wasmSeq.writeTelemetry
+
+      # 0.25Hz rate group
+      rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_0_25Hz] -> rateGroup_0_25Hz.CycleIn
+      rateGroup_0_25Hz.RateGroupMemberOut[0] -> ComCcsds.commsBufferManager.schedIn
+      rateGroup_0_25Hz.RateGroupMemberOut[1] -> DataProducts.dpBufferManager.schedIn
+      rateGroup_0_25Hz.RateGroupMemberOut[2] -> DataProducts.dpWriter.schedIn
+      rateGroup_0_25Hz.RateGroupMemberOut[3] -> DataProducts.dpMgr.schedIn
+      rateGroup_0_25Hz.RateGroupMemberOut[4] -> NmeaGps.bufferManager.schedIn
+    }
+
+    connections Sequencers {
+      # Command Sequencer
+      cmdSeq.comCmdOut -> CdhCore.cmdDisp.seqCmdBuff
+      CdhCore.cmdDisp.seqCmdStatus -> cmdSeq.cmdResponseIn
+
+      # Wasm Sequencer
+      wasmSeq.cmdOut -> CdhCore.cmdDisp.seqCmdBuff
+      CdhCore.cmdDisp.seqCmdStatus -> wasmSeq.cmdResponseIn
+      wasmSeq.getTlmChan -> CdhCore.tlmSend.TlmGet
+      wasmSeq.getParam -> FileHandlingCfdp.prmDb.getPrm
+    }
+
+  }
+
+}

@@ -20,3 +20,6 @@ scripts
 *.gcov
 
 .fpp-lsp
+
+__pycache__/
+.pytest_cache/
