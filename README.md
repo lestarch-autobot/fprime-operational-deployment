@@ -8,7 +8,7 @@ be run for long periods against a ground system and exercises:
 | --- | --- |
 | WebAssembly sequences | `Svc.WasmSequencer` (`Operational.wasmSeq`), sequences in `Operational/OperationalDeployment/seq` |
 | Camera, IMU, barometer, GPS | `RpiCamera`, `MpuImu`, `Bmp280` and `NmeaGps` subtopologies of [fprime-sensors](https://github.com/fprime-community/fprime-sensors) (`lib/fprime-sensors`) |
-| Data products | `DataProducts.Subtopology`; producers are the camera, `Operational.sensorDataProducer` and `Operational.comLoggerDp` |
+| Data products | `DataProducts.Subtopology`; producers are the camera, `Operational.sensorDataProducer` ([SDD](Operational/Components/SensorDataProducer/docs/sdd.md)) and `Operational.comLoggerDp` |
 | Recording of downlinked packets | `Svc.ComLoggerDp` (`Operational.comLoggerDp`), fed by splitters on the event and telemetry packets |
 | File transfer | `FileHandlingCfdp.Subtopology` (CFDP class 1 and 2); `DpCatalog` downlinks products through it |
 | Communication | `Drv.TcpClient` + `Svc.ComStub` + `ComCcsds.FramingSubtopology` (CCSDS TM frames down, TC frames up) |
@@ -66,6 +66,9 @@ are confined to its working directory. Copy a parameter database there as `PrmDb
 (`Operational/project/config/PrmDb.json` is the source; compile it with
 `fprime-prm-write dat PrmDb.json --dictionary <dictionary>`).
 
+CFDP channel 0 carries all transfers with the ground. Channel 1 shares its downlink queue and receives no
+uplinked PDUs, so use it for class 1 downlink only.
+
 `PrmDb.json` leaves `rx_dir` empty, so CFDP accepts any destination path for an uplinked file: the working
 directory confinement covers `FileManager` and `PrmDb` only. Set `rx_dir` to confine CFDP uplink.
 
@@ -76,9 +79,9 @@ it commands and monitors the deployment but cannot transfer files.
 
 ### Ground: YAMCS
 
-[fprime-yamcs](https://github.com/fprime-community/fprime-yamcs) with
-[fprime-comm-bridge](https://github.com/fprime-community/fprime-comm-bridge) converting the TCP stream of the
-deployment to the UDP links of YAMCS (`tm-frame-aggregator` framing). YAMCS provides the CFDP entity:
+[fprime-yamcs](https://github.com/fprime-community/fprime-yamcs) (installed by `requirements.txt`). Its launcher
+starts `fprime-comm-bridge`, which ships with `fprime-gds`, to convert the TCP stream of the deployment to the
+UDP links of YAMCS (`tm-frame-aggregator` framing). YAMCS provides the CFDP entity:
 data products requested with `DataProducts.dpCat.BUILD_CATALOG` and `START_XMIT_CATALOG` arrive in its
 `cfdpDown` bucket. A camera product is decoded to a JPEG with
 `lib/fprime-sensors/fprime-sensors/RpiCamera/Components/RpiCameraManager/test/int/extract_jpeg.py`.
@@ -95,7 +98,7 @@ data products requested with `DataProducts.dpCat.BUILD_CATALOG` and `START_XMIT_
 
 `Operational/project/config/ComCcsdsConfig.fpp` raises the communication buffer counts of the framing
 subtopology: a 600 kB picture is about 600 CFDP PDUs, and the defaults run out of buffers. `PrmDb.json` limits
-CFDP to 16 PDUs per 1 Hz cycle on each channel.
+CFDP to 16 PDUs per 1 Hz cycle.
 
 Command string arguments hold 40 characters (`FW_CMD_STRING_MAX_SIZE`), which bounds the file names given to
 `Operational.wasmSeq.RUN` and `LOAD`.

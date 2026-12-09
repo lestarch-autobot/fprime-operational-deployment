@@ -102,6 +102,16 @@ module Operational {
       # CFDP PDU buffers
       FileHandlingCfdp.cfdpManager.bufferAllocate[0] -> ComCcsds.commsBufferManager.bufferGetCallee
       FileHandlingCfdp.cfdpManager.bufferDeallocate[0] -> ComCcsds.commsBufferManager.bufferSendIn
+
+      # CFDP channel 1. CfdpManager has Cfdp.NumChannels (2) channels and accepts commands on each, and it
+      # asserts when a commanded channel has unconnected ports. ComCcsds has one file queue and one file
+      # route, so channel 1 shares the downlink queue and buffer pool of channel 0. Its buffers return on
+      # dataReturnIn[0], which gives them back to the same pool. Uplinked PDUs all arrive on channel 0, so
+      # channel 1 supports unacknowledged (class 1) downlink only.
+      FileHandlingCfdp.cfdpManager.dataOut[1] -> ComCcsds.comQueue.bufferQueueIn[ComCcsds.Ports_ComBufferQueue.FILE]
+      FileHandlingCfdp.cfdpManager.dataInReturn[1] -> ComCcsds.fprimeRouter.fileBufferReturnIn
+      FileHandlingCfdp.cfdpManager.bufferAllocate[1] -> ComCcsds.commsBufferManager.bufferGetCallee
+      FileHandlingCfdp.cfdpManager.bufferDeallocate[1] -> ComCcsds.commsBufferManager.bufferSendIn
     }
 
     connections Communications {

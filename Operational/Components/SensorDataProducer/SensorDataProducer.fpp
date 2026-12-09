@@ -18,7 +18,7 @@ module Components {
         timeTag: Fw.TimeValue
         @ Temperature from IMU (C)
         temperature: F32
-        @ Acceleration from IMU (m/s^2)
+        @ Acceleration from IMU (g)
         acceleration: FprimeSensors.GeometricVector3
         @ Angular rate from IMU (deg/s)
         rotation: FprimeSensors.GeometricVector3
