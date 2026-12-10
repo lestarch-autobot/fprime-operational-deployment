@@ -151,6 +151,10 @@ With it,
 data products requested with `DataProducts.dpCat.BUILD_CATALOG` and `START_XMIT_CATALOG` arrive in its
 `cfdpDown` bucket.
 
+YAMCS runs without authentication or TLS: its HTTP API, which can command the deployment, listens on every
+interface (port 8090). Authentication is expected from a proxy layer in front of YAMCS, not from this run
+layer. Until such a proxy is the only route to the port, keep the YAMCS host on a trusted network.
+
 ### CFDP uplink confinement
 
 `PrmDb.json` sets `rx_dir` of both CFDP channels to `uplink`: a file uplinked to `name` is stored as
