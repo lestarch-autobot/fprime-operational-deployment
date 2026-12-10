@@ -9,7 +9,7 @@ description = "Ground tooling of the F Prime operational deployment: launch, com
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
-dependencies = ["yamcs-client>=1.13,<2"]
+dependencies = ["yamcs-client>=1.13,<2", "PyYAML>=6,<7"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]

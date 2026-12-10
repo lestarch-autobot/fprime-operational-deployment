@@ -2,7 +2,7 @@
 
     flight software --tcp--> link emulator --tcp--> fprime-comm-bridge --udp--> YAMCS
 
-fprime-yamcs does not start fprime-gds start-up plugins, so the link emulator is started here rather than by
+fprime-yamcs 0.2.4 does not start fprime-gds start-up plugins, so the link emulator is started here rather than by
 its GDS plugin.
 """
 
@@ -13,6 +13,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+from . import yamcs_config
 
 LOOPBACK = "127.0.0.1"
 
@@ -74,6 +76,9 @@ def run(
 ) -> int:
     """Start both processes, wait for either to exit or for a signal, then stop both."""
     logs.mkdir(parents=True, exist_ok=True)
+    if "--yamcs-config-dir" not in yamcs_arguments:
+        directory = yamcs_config.write(logs / "yamcs-config")
+        yamcs_arguments = ["--yamcs-config-dir", str(directory), *yamcs_arguments]
     commands = {
         "fprime-yamcs": yamcs_command(dictionary, bridge_port, logs, yamcs_arguments),
         "fprime-link-emulator": emulator_command(
