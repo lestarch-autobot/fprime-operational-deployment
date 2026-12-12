@@ -1,7 +1,7 @@
 [submodule "lib/fprime"]
 	path = lib/fprime
-	url = https://github.com/nasa/fprime.git
-	branch = devel
+	url = https://github.com/lestarch-autobot/fprime.git
+	branch = seq-scheduler
 [submodule "lib/fprime-sensors"]
 	path = lib/fprime-sensors
 	url = https://github.com/fprime-community/fprime-sensors.git

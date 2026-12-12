@@ -4,31 +4,16 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[features]
-wasm = []
-
 [dependencies]
-fprime_core = "0.1.10"
+fprime_core = "0.2.0-rc.7"
 
 [build-dependencies]
-fprime_build = "0.1.10"
+fprime_build = "0.2.0-rc.7"
 
 [dev-dependencies]
-fprime_test = "0.1.10"
+fprime_test = "0.2.0-rc.7"
 
 [lib]
-test = false
-bench = false
-
-[[bin]]
-name = "checkout"
-required-features = ["wasm"]
-test = false
-bench = false
-
-[[bin]]
-name = "wait"
-required-features = ["wasm"]
 test = false
 bench = false
 
@@ -38,5 +23,6 @@ lto = true
 opt-level = "s"
 codegen-units = 1
 panic = "abort"
-debug = false
-strip = true
+# Kept in `<sequence>.sym` for `fprime-wasm backtrace`; the `.wasm` is built without it.
+debug = true
+strip = false

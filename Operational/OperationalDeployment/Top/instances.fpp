@@ -74,9 +74,9 @@ module Operational {
     """
   }
 
-  @ WebAssembly sequencer reserved for the sequence scheduler of phase I-b. It is not in the seqDispatcher
-  @ pool, so a sequence the scheduler starts always finds it free. Until the scheduler exists it is
-  @ commanded directly. Its priority is above the pool sequencers so that they cannot delay it.
+  @ WebAssembly sequencer of seqScheduler. It is not in the seqDispatcher pool, so a sequence the
+  @ scheduler starts always finds it free. Its priority is above the pool sequencers so that they
+  @ cannot delay it.
   instance schedulerSeq: Svc.WasmSequencer base id 0x10008000 \
     queue size Default.QUEUE_SIZE \
     stack size Default.STACK_SIZE \
@@ -84,6 +84,21 @@ module Operational {
   {
     phase Fpp.ToCpp.Phases.configComponents """
     Operational::schedulerSeq.configure(Svc::WasmSequencer::Config(), mallocator);
+    """
+  }
+
+  @ Runs sequence files on schedulerSeq at the times of its table (seqSched.tbl unless the parameter
+  @ TABLE_FILE names another file). Its tick is the 1 Hz rate group.
+  instance seqScheduler: Svc.SeqScheduler base id 0x10009000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 22 \
+  {
+    phase Fpp.ToCpp.Phases.configComponents """
+    Operational::seqScheduler.configure(Fw::String("seqSched.tbl"), 32, 1000000, mallocator);
+    """
+    phase Fpp.ToCpp.Phases.tearDownComponents """
+    Operational::seqScheduler.cleanup();
     """
   }
 

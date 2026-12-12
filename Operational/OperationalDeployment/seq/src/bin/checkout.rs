@@ -15,7 +15,8 @@ pub fn main() {
     CdhCore.cmdDisp.CMD_NO_OP();
     CdhCore.cmdDisp.CMD_NO_OP_STRING("hello from wasm");
 
-    // The dispatcher has counted the two commands above
+    // The dispatcher has counted the two commands above; it writes its count once per rate group cycle
+    rsleep(2_000_000);
     let (dispatched, _) = Tlm::CdhCore.cmdDisp.CommandsDispatched();
     if dispatched == 0 {
         exit(1);

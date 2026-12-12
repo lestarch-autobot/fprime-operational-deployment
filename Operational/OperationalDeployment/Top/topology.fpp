@@ -16,6 +16,7 @@ module Operational {
     camera
     sensorDataProducer
     comLoggerDp
+    seqScheduler
   }
 
   @ Index of each sequencer on seqDispatcher
@@ -61,6 +62,7 @@ module Operational {
     instance wasmSeq1
     instance wasmSeq2
     instance schedulerSeq
+    instance seqScheduler
     instance comLoggerDp
     instance eventSplitter
     instance tlmSplitter
@@ -169,6 +171,12 @@ module Operational {
       comLoggerDp.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.comLoggerDp]
       DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.comLoggerDp] -> DataProducts.dpBufferManager.bufferGetCallee
       DataProducts.dpMgr.productSendOut[Ports_DataProducts.comLoggerDp] -> DataProducts.dpBufferAccumulator.bufferSendInFill
+
+      # Sequence schedule table dumps
+      seqScheduler.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.seqScheduler]
+      seqScheduler.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.seqScheduler]
+      DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.seqScheduler] -> DataProducts.dpBufferManager.bufferGetCallee
+      DataProducts.dpMgr.productSendOut[Ports_DataProducts.seqScheduler] -> DataProducts.dpBufferAccumulator.bufferSendInFill
     }
 
     connections Sensors {
@@ -207,6 +215,7 @@ module Operational {
       rateGroup_1Hz.RateGroupMemberOut[7] -> wasmSeq1.writeTelemetry
       rateGroup_1Hz.RateGroupMemberOut[8] -> wasmSeq2.writeTelemetry
       rateGroup_1Hz.RateGroupMemberOut[9] -> schedulerSeq.writeTelemetry
+      rateGroup_1Hz.RateGroupMemberOut[10] -> seqScheduler.run
 
       # 0.25Hz rate group
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_0_25Hz] -> rateGroup_0_25Hz.CycleIn
@@ -241,7 +250,11 @@ module Operational {
       wasmSeq2.getTlmChan -> CdhCore.tlmSend.TlmGet
       wasmSeq2.getParam -> FileHandlingCfdp.prmDb.getPrm
 
-      # Reserved for the sequence scheduler (phase I-b): not connected to seqDispatcher
+      # seqScheduler runs its table on schedulerSeq, which is not connected to seqDispatcher
+      seqScheduler.seqRunOut -> schedulerSeq.seqRunIn
+      seqScheduler.seqCancelOut -> schedulerSeq.seqCancelIn
+      schedulerSeq.seqDoneOut -> seqScheduler.seqDoneIn
+
       schedulerSeq.cmdOut -> CdhCore.cmdDisp.seqCmdBuff
       CdhCore.cmdDisp.seqCmdStatus -> schedulerSeq.cmdResponseIn
       schedulerSeq.getTlmChan -> CdhCore.tlmSend.TlmGet

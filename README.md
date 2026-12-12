@@ -6,7 +6,7 @@ be run for long periods against a ground system and exercises:
 
 | Capability | Provided by |
 | --- | --- |
-| WebAssembly sequences | `Svc.SeqDispatcher` (`Operational.seqDispatcher`) over a pool of two `Svc.WasmSequencer` (`wasmSeq1`, `wasmSeq2`), and a third (`schedulerSeq`) outside the pool; sequences in `Operational/OperationalDeployment/seq` |
+| WebAssembly sequences | `Svc.SeqDispatcher` (`Operational.seqDispatcher`) over a pool of two `Svc.WasmSequencer` (`wasmSeq1`, `wasmSeq2`); `Svc.SeqScheduler` (`Operational.seqScheduler`) running a time table on a third (`schedulerSeq`) outside the pool; sequences in `Operational/OperationalDeployment/seq` |
 | Telemetry | `Svc.TlmPacketizer` (`CdhCore.tlmSend`), packets in [`OperationalPackets.fppi`](Operational/OperationalDeployment/Top/OperationalPackets.fppi) |
 | Camera, IMU, barometer, GPS | `RpiCamera`, `MpuImu`, `Bmp280` and `NmeaGps` subtopologies of [fprime-sensors](https://github.com/fprime-community/fprime-sensors) (`lib/fprime-sensors`) |
 | Data products | `DataProducts.Subtopology`; producers are the camera, `Operational.sensorDataProducer` ([SDD](Operational/Components/SensorDataProducer/docs/sdd.md)) and `Operational.comLoggerDp` |
@@ -99,8 +99,22 @@ product (`DpCat/Dp_<id>_<seconds>_<microseconds>.fdp` is 42 characters).
 
 `Operational.seqDispatcher.RUN` gives a sequence file to the first free sequencer of `wasmSeq1` and
 `wasmSeq2`, and reports `NoAvailableSequencers` when both are running. `Operational.schedulerSeq` is not in
-that pool: it is reserved for the sequence scheduler of phase I-b, so that a scheduled sequence never waits
-for an operator sequence. Until the scheduler exists nothing starts it except its own `RUN` command.
+that pool: it belongs to the sequence scheduler, so that a scheduled sequence never waits for an operator
+sequence.
+
+`Operational.seqScheduler` (`Svc.SeqScheduler`, [SDD](lib/fprime/Svc/SeqScheduler/docs/sdd.md)) runs sequence
+files on `schedulerSeq` at the times of a table of 32 rows, checked once a second by the 1 Hz rate group. At
+start it loads `seqSched.tbl` from the working directory (the parameter `TABLE_FILE` names another file); a
+missing file leaves an empty table that `SET_ROW` fills. A table file is written on the ground from a JSON
+list of rows:
+
+```shell
+python3 lib/fprime/Svc/SeqScheduler/scripts/seq_schedule_table.py \
+    --dictionary <OperationalDeploymentTopologyDictionary.json> rows.json seqSched.tbl
+```
+
+`DUMP_TABLE` writes the table as a data product. `schedulerSeq.RUN` still works; a sequence started that way
+is not known to the scheduler, whose next row then meets a busy sequencer.
 
 Both pool sequencers keep their own commands (`wasmSeq1.RUN`, ...). The dispatcher is told of a sequence
 started that way: it reports `UnexpectedSequenceStarted` (WARNING_LO) and counts the sequencer as busy until
@@ -116,7 +130,7 @@ three sequencers and the dispatcher are not pinged. A hung sequencer is still ca
 ### Rate groups
 
 `Operational/project/config/AcConstants.fpp` raises `ActiveRateGroupOutputPorts` from 10 to 16. The 10 Hz
-group uses 8 ports, the 1 Hz group 10 and the 0.25 Hz group 6.
+group uses 8 ports, the 1 Hz group 11 and the 0.25 Hz group 6.
 
 ### Data product retention
 
@@ -192,11 +206,11 @@ Command string arguments hold 200 characters (`FW_CMD_STRING_MAX_SIZE`, see abov
 names given to `Operational.seqDispatcher.RUN` and the sequencers' `RUN` and `LOAD`.
 
 `Operational/project/config/CommandDispatcherImplCfg.hpp` raises the opcode table of the command dispatcher
-from 150 to 256 entries: the deployment registers 197 commands, 20 of them per sequencer.
+from 150 to 256 entries: the deployment registers 219 commands, 20 of them per sequencer.
 
 ## Phases
 
-Phase I is this deployment. Phase I-b adds the sequence scheduler that owns `schedulerSeq`. Phase II (SDLS
+Phase I is this deployment, phase I-b its sequence scheduler. Phase II (SDLS
 link security, flight software update, fault protection) is tracked in the issues of this repository. The
 Raspberry Pi has no watchdog component in the deployment yet.
 

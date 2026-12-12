@@ -21,6 +21,8 @@ telemetry packets OperationalPackets {
     Operational.seqDispatcher.errorCount
     Operational.seqDispatcher.sequencersAvailable
     Operational.seqDispatcher.canceledCount
+    FileHandlingCfdp.prmDb.PrmFileLoadRecords
+    FileHandlingCfdp.prmDb.PrmFileLoadStatus
   }
 
   @ Downlink queue, communication buffers and file management
@@ -80,7 +82,7 @@ telemetry packets OperationalPackets {
     Operational.wasmSeq2.SeqName
   }
 
-  @ Sequencer reserved for the sequence scheduler
+  @ Sequencer of the sequence scheduler
   packet SchedulerSeq id 6 group 1 {
     Operational.schedulerSeq.ControllerState
     Operational.schedulerSeq.InterpreterState
@@ -91,6 +93,20 @@ telemetry packets OperationalPackets {
     Operational.schedulerSeq.CommandsFailed
     Operational.schedulerSeq.LastTrapReason
     Operational.schedulerSeq.SeqName
+  }
+
+  @ Sequence scheduler
+  packet SeqScheduler id 15 group 1 {
+    Operational.seqScheduler.NextRow
+    Operational.seqScheduler.NextTimeDue
+    Operational.seqScheduler.TableLoaded
+    Operational.seqScheduler.Enabled
+    Operational.seqScheduler.LastExecutedRow
+    Operational.seqScheduler.RunningRow
+    Operational.seqScheduler.RowsWaiting
+    Operational.seqScheduler.RowsPending
+    Operational.seqScheduler.RowsExecuted
+    Operational.seqScheduler.RowsSkipped
   }
 
   @ BMP280, IMU, GPS and camera

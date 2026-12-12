@@ -10,6 +10,7 @@ fn runs_to_completion(t: Test) {
     t.expect_event_containing("checkout: start");
     t.expect_command(CdhCore.cmdDisp.CMD_NO_OP());
     t.expect_command(CdhCore.cmdDisp.CMD_NO_OP_STRING("hello from wasm"));
+    t.expect_sleep(sleep().of_secs(2.0).relative());
     t.expect_command(RpiCamera.rpiCameraManager.TAKE_IMAGE());
     t.expect_sleep(sleep().of_secs(2.0).relative());
     t.expect_event_containing("checkout: complete");

@@ -1,5 +1,6 @@
 """Integration tests of OperationalDeployment through the F Prime GDS. See README.md."""
 
+import json
 import os
 
 import pytest
@@ -10,6 +11,10 @@ HARDWARE = os.environ.get("OPERATIONAL_HARDWARE") == "1"
 # Command string arguments hold FW_CMD_STRING_MAX_SIZE (200) characters
 WASM = os.environ.get("OPERATIONAL_WASM", "checkout.wasm")
 WAIT_WASM = os.environ.get("OPERATIONAL_WAIT_WASM", "wait.wasm")
+# Row of the seqScheduler table the scheduler test writes: the last one
+SCHEDULER_ROW = 31
+# Time base of the deployment's time source (Svc.PosixTime)
+TIME_BASE = "TB_WORKSTATION_TIME"
 # Packet Version of Top/OperationalPackets.fppi
 VERSION_PACKET_ID = 10
 hardware = pytest.mark.skipif(not HARDWARE, reason="OPERATIONAL_HARDWARE is not 1")
@@ -114,15 +119,23 @@ def test_sequence_dispatch_concurrent(fprime_test_api):
     fprime_test_api.assert_event("Operational.wasmSeq2.SequenceSucceeded", timeout=2 * TIMEOUT_S)
 
 
-def test_scheduler_sequencer(fprime_test_api):
-    """schedulerSeq is outside the pool: it runs a sequence while the pool is full"""
+def test_seq_scheduler(fprime_test_api):
+    """seqScheduler runs a row at its time on schedulerSeq, which is outside the pool, while the pool is full"""
     fprime_test_api.clear_histories()
+    fprime_test_api.send_command("CdhCore.cmdDisp.CMD_NO_OP")
+    now = fprime_test_api.await_event("CdhCore.cmdDisp.NoOpReceived", timeout=TIMEOUT_S).get_time()
+    due = {"timeBase": TIME_BASE, "timeContext": 0, "seconds": now.seconds + 2, "useconds": 0}
+    row = [SCHEDULER_ROW, json.dumps(due), "ABSOLUTE", WAIT_WASM, "WAIT_FOR_RUNNING"]
+    command(fprime_test_api, "Operational.seqScheduler.SET_ROW", row)
+    command(fprime_test_api, "Operational.seqScheduler.SET_ROW_ENABLED", [SCHEDULER_ROW, "ENABLED"])
     for _ in range(2):
         fprime_test_api.send_command("Operational.seqDispatcher.RUN", [WAIT_WASM, "NO_BLOCK"])
     fprime_test_api.assert_event("Operational.wasmSeq2.SequenceStarting", timeout=TIMEOUT_S)
-    fprime_test_api.send_command("Operational.schedulerSeq.RUN", [WAIT_WASM, "NO_BLOCK"])
+    fprime_test_api.assert_event("Operational.seqScheduler.SeqRun", timeout=2 * TIMEOUT_S)
     fprime_test_api.assert_event("Operational.schedulerSeq.SequenceSucceeded", timeout=2 * TIMEOUT_S)
-    fprime_test_api.assert_event("Operational.wasmSeq2.SequenceSucceeded", timeout=2 * TIMEOUT_S)
+    completed = fprime_test_api.assert_event("Operational.seqScheduler.SeqCompleted", timeout=TIMEOUT_S)
+    assert "completed: OK" in completed.get_display_text()
+    command(fprime_test_api, "Operational.seqScheduler.SET_ROW_ENABLED", [SCHEDULER_ROW, "DISABLED"])
 
 
 @hardware

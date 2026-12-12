@@ -4,19 +4,18 @@ F Prime sequences for this deployment, compiled to WebAssembly and run on board 
 [`Svc::WasmSequencer`](https://github.com/nasa/fprime).
 
 The deployment has three sequencers. `Operational.seqDispatcher.RUN` gives a sequence to the first free one of
-`wasmSeq1` and `wasmSeq2`; `Operational.schedulerSeq` is outside that pool and is run with its own `RUN`.
+`wasmSeq1` and `wasmSeq2`; `Operational.schedulerSeq` is outside that pool and is run by `Operational.seqScheduler` from its table.
 
 ## Dependencies
 
 1. Install Rust: https://doc.rust-lang.org/cargo/getting-started/installation.html
 
-2. Install Wasm target and optional optimizer
+2. Install the Wasm target and `fprime-wasm` 0.2.0-rc.7, the version of the `fprime_*` crates in `Cargo.toml`. It
+   links each sequence and writes its `.sym` file (`.cargo/config.toml`), so no other optimizer is needed:
 
 ```shell
 rustup target add wasm32v1-none
-
-# (optional) for optimizing `.wasm` binaries for size
-cargo install wasm-opt
+cargo binstall fprime-wasm@0.2.0-rc.7
 ```
 
 ## Dictionary
