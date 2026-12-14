@@ -46,6 +46,13 @@ def stock_directory() -> Path:
     return Path(next(iter(fprime_yamcs.__path__))) / "yamcs" / "src" / "main" / "yamcs"
 
 
+def has_cfdp(stock: Path | None = None) -> bool:
+    """Whether the installed fprime-yamcs configuration already has the CFDP entity (releases after 0.2.4)."""
+    stock = stock_directory() if stock is None else stock
+    instance = yaml.safe_load((stock / "etc" / INSTANCE_FILE).read_text())
+    return any(service.get("class") == CFDP_SERVICE["class"] for service in instance["services"])
+
+
 def add_cfdp(instance: dict, sql_file: Path) -> dict:
     """Add the CFDP entity to an fprime-yamcs instance configuration."""
     for service in instance["services"]:

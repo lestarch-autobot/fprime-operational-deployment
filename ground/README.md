@@ -19,15 +19,17 @@ fprime-operational-ground up --dictionary <OperationalDeploymentTopologyDictiona
 deployment --tcp--> fprime-link-emulator (--flight) --tcp--> fprime-comm-bridge (--bridge-port) --udp--> YAMCS
 ```
 
-`up` runs `fprime-yamcs`, which starts YAMCS and `fprime-comm-bridge`, and `fprime-link-emulator` in front
-of the bridge, until it is interrupted or one of them exits. Their output goes to `--logs`. Arguments after
-`--` are passed to `fprime-yamcs`. The link emulator is started here because `fprime-yamcs` does not load the
-start-up plugins of `fprime-gds`; with the F´ GDS, the plugin of the emulator does it (project README).
+`up` runs `fprime-yamcs`, which starts YAMCS and `fprime-comm-bridge`, with `fprime-link-emulator` in front
+of the bridge, until it is interrupted or a process it started exits. Output goes to `--logs`. Arguments
+after `--` are passed to `fprime-yamcs`. What `up` does depends on the installed `fprime-yamcs`:
 
-`up` writes the YAMCS configuration to `<logs>/yamcs-config`: the configuration of the installed `fprime-yamcs`
-plus a CFDP entity (ground entity 100, deployment entity 42, bucket `cfdpDown`) on the file APID. Without it
-YAMCS has no CFDP service and `uplink` and the data product downlink do not work. Pass `--yamcs-config-dir`
-after `--` to use another configuration.
+| `fprime-yamcs` | Link emulator | CFDP entity of YAMCS |
+| --- | --- | --- |
+| After 0.2.4 (unreleased: install its `main`) | Started by `fprime-yamcs` through the emulator's GDS plugin | In its own configuration |
+| 0.2.4 | Started by `up` | Added by `up`, which writes the configuration to `<logs>/yamcs-config` |
+
+The CFDP entity is ground entity 100, deployment entity 42, bucket `cfdpDown`. With 0.2.4, pass
+`--yamcs-config-dir` after `--` to use another configuration; it then needs its own CFDP service.
 
 Use one `--yamcs-data-dir` per run: a run is one deployment, and its archive should hold that run only.
 

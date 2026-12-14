@@ -2,12 +2,14 @@
 
     flight software --tcp--> link emulator --tcp--> fprime-comm-bridge --udp--> YAMCS
 
-fprime-yamcs 0.2.4 does not start fprime-gds start-up plugins, so the link emulator is started here rather than by
-its GDS plugin.
+An fprime-yamcs with the CFDP entity (after 0.2.4) also starts fprime-gds start-up plugins: it is given the
+options of the link emulator plugin and starts the emulator itself. fprime-yamcs 0.2.4 does neither, so the
+CFDP entity is added to its configuration and the link emulator is started here.
 """
 
 from __future__ import annotations
 
+import os
 import signal
 import subprocess
 import sys
@@ -65,6 +67,41 @@ def emulator_command(
     ]
 
 
+def plugin_arguments(config: Path | None, flight: str, control: str) -> list[str]:
+    """Options of the link emulator plugin; its ground endpoint defaults to the fprime-comm-bridge."""
+    arguments = ["--link-emulator-flight", flight, "--link-emulator-control", control]
+    if config is not None:
+        arguments += ["--link-emulator-config", str(config)]
+    return arguments
+
+
+def commands(
+    dictionary: Path,
+    config: Path | None,
+    flight: str,
+    bridge_port: int,
+    control: str,
+    logs: Path,
+    yamcs_arguments: list[str],
+    plugins: bool,
+) -> dict[str, list[str]]:
+    """Processes of the run: fprime-yamcs alone when it starts the emulator plugin, else both."""
+    if plugins:
+        extra = [*plugin_arguments(config, flight, control), *yamcs_arguments]
+        return {"fprime-yamcs": yamcs_command(dictionary, bridge_port, logs, extra)}
+    return {
+        "fprime-yamcs": yamcs_command(dictionary, bridge_port, logs, yamcs_arguments),
+        "fprime-link-emulator": emulator_command(
+            dictionary, config, flight, bridge_port, control, logs
+        ),
+    }
+
+
+def _accept_interrupt() -> None:
+    """A run started in the background ignores SIGINT, and its children would inherit that."""
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
 def run(
     dictionary: Path,
     config: Path | None,
@@ -74,24 +111,28 @@ def run(
     logs: Path,
     yamcs_arguments: list[str],
 ) -> int:
-    """Start both processes, wait for either to exit or for a signal, then stop both."""
+    """Start the processes, wait for one to exit or for a signal, then stop them."""
     logs.mkdir(parents=True, exist_ok=True)
-    if "--yamcs-config-dir" not in yamcs_arguments:
+    plugins = yamcs_config.has_cfdp()
+    if not plugins and "--yamcs-config-dir" not in yamcs_arguments:
         directory = yamcs_config.write(logs / "yamcs-config")
         yamcs_arguments = ["--yamcs-config-dir", str(directory), *yamcs_arguments]
-    commands = {
-        "fprime-yamcs": yamcs_command(dictionary, bridge_port, logs, yamcs_arguments),
-        "fprime-link-emulator": emulator_command(
-            dictionary, config, flight, bridge_port, control, logs
-        ),
-    }
+    started = commands(
+        dictionary, config, flight, bridge_port, control, logs, yamcs_arguments, plugins
+    )
     processes = {}
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    # a run started in the background inherits an ignored SIGINT
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
-        for name, command in commands.items():
+        for name, command in started.items():
             log = open(logs / f"{name}.log", "wb")  # noqa: SIM115 (the child process keeps it)
             processes[name] = subprocess.Popen(
-                command, stdout=log, stderr=subprocess.STDOUT
+                command,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                preexec_fn=_accept_interrupt,
             )
             print(f"[INFO] {name} started, log {log.name}")
         while all(process.poll() is None for process in processes.values()):
@@ -113,4 +154,5 @@ def run(
             try:
                 process.wait(timeout=20)
             except subprocess.TimeoutExpired:
-                process.kill()
+                # the group, so that the processes it started do not outlive it
+                os.killpg(process.pid, signal.SIGKILL)

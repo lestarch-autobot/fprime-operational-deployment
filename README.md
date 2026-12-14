@@ -77,7 +77,7 @@ deployment --tcp--> fprime-link-emulator --tcp--> fprime-gds, or fprime-comm-bri
 | Ground | Command | What starts the emulator |
 | --- | --- | --- |
 | F´ GDS, native build | `fprime-gds` in `Operational/OperationalDeployment` | The GDS plugin of fprime-link-emulator, configured in [`fprime-gds.yml`](Operational/OperationalDeployment/fprime-gds.yml); the GDS also starts the deployment against it |
-| YAMCS | `fprime-operational-ground up --dictionary <dictionary> --link-config Operational/OperationalDeployment/link/link-emulator.yml --flight listen:<address>:<port>` | The [ground tooling](ground/README.md), because `fprime-yamcs` does not load GDS plugins |
+| YAMCS | `fprime-operational-ground up --dictionary <dictionary> --link-config Operational/OperationalDeployment/link/link-emulator.yml --flight listen:<address>:<port>` | The GDS plugin of fprime-link-emulator, started by `fprime-yamcs` after 0.2.4; the [ground tooling](ground/README.md) itself with 0.2.4 |
 
 On the Pi, from a directory that holds the binary and `PrmDb.dat`:
 
@@ -159,8 +159,8 @@ it commands and monitors the deployment but cannot transfer files.
 
 [fprime-yamcs](https://github.com/fprime-community/fprime-yamcs) (installed by `requirements.txt`). Its launcher
 starts `fprime-comm-bridge`, which ships with `fprime-gds`, to convert the TCP stream of the deployment to the
-UDP links of YAMCS (`tm-frame-aggregator` framing). YAMCS provides the CFDP entity, which the stock
-`fprime-yamcs` configuration does not have: `fprime-operational-ground up` adds it (`ground/README.md`).
+UDP links of YAMCS (`tm-frame-aggregator` framing). YAMCS provides the CFDP entity. `fprime-yamcs` after 0.2.4 configures it; for 0.2.4, which does not,
+`fprime-operational-ground up` adds it (`ground/README.md`).
 With it,
 data products requested with `DataProducts.dpCat.BUILD_CATALOG` and `START_XMIT_CATALOG` arrive in its
 `cfdpDown` bucket.

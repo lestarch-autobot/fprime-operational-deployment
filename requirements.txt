@@ -5,4 +5,4 @@
 -r ./lib/fprime/requirements.txt
 
 # Link emulator of the standard run (Operational/OperationalDeployment/link), with its fprime-gds plugin
-fprime-link-emulator[framing] @ git+https://github.com/lestarch-autobot/fprime-link-emulator@428f9dc89c24a6b77d662ec053afa6f16e3e8bde
+fprime-link-emulator[framing] @ git+https://github.com/lestarch-autobot/fprime-link-emulator@7dc48318ef2b8b74dafb8a221b894f12d323a12a
