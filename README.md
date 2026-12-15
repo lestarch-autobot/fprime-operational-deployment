@@ -78,7 +78,10 @@ the link profile (`link-emulator-config`). The emulator counts every frame by pa
 The loss of `moon.yml` is worse than a real coded link, on purpose, so that CFDP recovery runs in every
 test. A command lost on the uplink is not sent again. `PrmDb.json` holds the flight side of the profile: 24
 CFDP PDUs per second, three quarters of the 31 frames per second of the downlink, and an `ack_timer` of 10 s
-for the 2.4 s round trip. A profile and `PrmDb.json` are changed together: nothing detects a mismatch.
+for the 2.4 s round trip. The ground side of the profile is the YAMCS configuration in
+[`yamcs`](Operational/OperationalDeployment/yamcs/README.md), a copy of the one fprime-yamcs ships with the
+CFDP pace and timers of this link: with the shipped values a 60 kB uplink fails. A profile, `PrmDb.json` and
+that configuration are changed together: nothing detects a mismatch.
 
 ```text
 deployment --tcp--> fprime-link-emulator --tcp--> fprime-gds, or fprime-comm-bridge --udp--> YAMCS

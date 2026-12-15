@@ -12,3 +12,6 @@ command-line-options:
   link-emulator-flight: listen:0.0.0.0:50001
   # Link at lunar distance: rate, delay and loss. link/link-emulator.yml is the lossless link
   link-emulator-config: link/moon.yml
+  # YAMCS configuration with the CFDP pace and timers of that link (yamcs/README.md). fprime-gds ignores it
+  # with a warning
+  yamcs-config-dir: yamcs
