@@ -4,5 +4,6 @@
 # Local requirements:
 -r ./lib/fprime/requirements.txt
 
-# Link emulator of the standard run (Operational/OperationalDeployment/link), with its fprime-gds plugin
-fprime-link-emulator[framing] @ git+https://github.com/lestarch-autobot/fprime-link-emulator@7dc48318ef2b8b74dafb8a221b894f12d323a12a
+# Link emulator of the standard run (Operational/OperationalDeployment/link), with its fprime-gds plugin.
+# moon.yml needs drop_burst_max.
+fprime-link-emulator[framing] @ git+https://github.com/lestarch-autobot/fprime-link-emulator@edd477fceca201497b1513eb5e8589bb6a01b533

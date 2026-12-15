@@ -9,14 +9,19 @@ pip install ./ground
 
 ## Starting the ground
 
-`fprime-yamcs` in `Operational/OperationalDeployment` starts the same run without this
-package. `up` does it from any directory, and stops every process it started on SIGINT or SIGTERM.
+`fprime-yamcs` in `Operational/OperationalDeployment` starts the run on hardware without this package.
+`up` starts the same run from any directory, and stops every process it started on SIGINT or SIGTERM.
 
 ```shell
 fprime-operational-ground up --dictionary <OperationalDeploymentTopologyDictionary.json> \
-    --link-config Operational/OperationalDeployment/link/link-emulator.yml \
-    --flight listen:<address the Pi reaches>:50001 -- --yamcs-data-dir runs/<run>/yamcs-data
+    --link-config Operational/OperationalDeployment/link/moon.yml \
+    --flight listen:<address the Pi reaches>:50001 -- --yamcs-data-dir runs/<run>/yamcs-data \
+    --yamcs-config-dir Operational/OperationalDeployment/yamcs
 ```
+
+The link profile and the YAMCS configuration go together: `moon.yml` with the configuration fprime-yamcs
+ships fails a 60 kB uplink. `link/link-emulator.yml` without `--yamcs-config-dir` is the lossless link of
+the native run.
 
 ```text
 deployment --tcp--> fprime-link-emulator (--flight) --tcp--> fprime-comm-bridge (--bridge-port) --udp--> YAMCS
@@ -45,7 +50,7 @@ Every command below takes `--yamcs <host:port>` (default `localhost:8090`) befor
 | `cmd <component.COMMAND> [name=value ...]` | Sends a command, then prints the latest events |
 | `events [count]` | Prints the latest events |
 | `tlm <substring> ...` | Prints the current value of the matching channels |
-| `uplink <file> <destination> [--reliable]` | Uplinks a file by CFDP, class 1 or class 2 |
+| `uplink <file> <destination> [--reliable] [--timeout <s>]` | Uplinks a file by CFDP, class 1 or class 2. Waits for the transfer to end: by default 120 s and 1 s for each 200 bytes, which covers the 4 kbit/s uplink of `moon.yml` |
 | `dp-list [substring]` | Lists the files the deployment has downlinked |
 | `dp-fetch [names ...] [--output dir] [--dictionary d] [--jpeg]` | Downloads data products, checks their hashes, and decodes them |
 | `dp-check <file.fdp> ... [--dictionary d] [--jpeg]` | The same checks on local files |

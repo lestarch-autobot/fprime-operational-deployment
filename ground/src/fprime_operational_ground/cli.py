@@ -77,7 +77,10 @@ def _tlm(args) -> int:
 def _uplink(args) -> int:
     session = _session(args)
     state = session.uplink(
-        args.file.read_bytes(), args.destination, reliable=args.reliable
+        args.file.read_bytes(),
+        args.destination,
+        reliable=args.reliable,
+        timeout=args.timeout,
     )
     print(args.destination, "->", state)
     if not args.reliable:
@@ -219,6 +222,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     uplink.add_argument(
         "--reliable", action="store_true", help="CFDP class 2 instead of class 1"
+    )
+    uplink.add_argument(
+        "--timeout",
+        type=float,
+        help="seconds to wait for the transfer to end (default: 120 and 1 for each 200 bytes)",
     )
     uplink.set_defaults(function=_uplink)
 

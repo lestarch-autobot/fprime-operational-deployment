@@ -58,7 +58,7 @@ module ComCcsdsConfig {
         constant frameAccumulatorSize  = 2048
         constant commsBuffSize         = 2048
         constant commsFileBuffSize     = 3000
-        # Project: CFDP (PrmDb.json: 16 PDUs per 1 Hz cycle on each channel, file queue depth 100) shares
+        # Project: CFDP (PrmDb.json: 24 PDUs per 1 Hz cycle on each channel, file queue depth 100) shares
         # this manager with the framers. The counts exceed the file queue depth so a picture downlink does
         # not starve telemetry of buffers.
         constant commsBuffCount        = 64

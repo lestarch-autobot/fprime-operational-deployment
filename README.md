@@ -14,7 +14,7 @@ be run for long periods against a ground system and exercises:
 | Recording of downlinked packets | `Svc.ComLoggerDp` (`Operational.comLoggerDp`), fed by splitters on the event and telemetry packets |
 | File transfer | `FileHandlingCfdp.Subtopology` (CFDP class 1 and 2); `DpCatalog` downlinks products through it |
 | Communication | `Drv.TcpClient` + `Svc.ComStub` + `ComCcsds.FramingSubtopology` (CCSDS TM frames down, TC frames up) |
-| Link | [fprime-link-emulator](https://github.com/lestarch-autobot/fprime-link-emulator) between the deployment and the ground, configured full width and lossless |
+| Link | [fprime-link-emulator](https://github.com/lestarch-autobot/fprime-link-emulator) between the deployment and the ground: a lunar link profile on hardware, full width and lossless for the native run |
 
 The project and the deployment were generated with `fprime-util new --project` / `--deployment`.
 
@@ -66,10 +66,23 @@ The binary is `build-artifacts/aarch64-clang-linux/Operational_OperationalDeploy
 
 ## Running
 
-The standard run puts the link emulator between the deployment and the ground. It is full width and
-lossless: [`link-emulator.yml`](Operational/OperationalDeployment/link/link-emulator.yml) sets no rate limit,
-delay, loss, corruption or com window, so the emulator forwards every frame and counts it by packet type
+The standard run puts the link emulator between the deployment and the ground, and the launch file selects
+the link profile (`link-emulator-config`). The emulator counts every frame by packet type
 (`fprime-link-emulator-ctl status`). Its control channel has no authentication: keep it on loopback.
+
+| Profile | Used by | Uplink | Downlink | Delay, each way | Loss |
+| --- | --- | --- | --- | --- | --- |
+| [`moon.yml`](Operational/OperationalDeployment/link/moon.yml) | `fprime-gds.yml`, the run on hardware | 4 kbit/s | 256 kbit/s | 1.2 s | Seeded bursts: about 2 % of the downlink frames (1 to 8 frames per burst), about 1 % of the uplink |
+| [`link-emulator.yml`](Operational/OperationalDeployment/link/link-emulator.yml) | `fprime-gds-native.yml`, the native run | no limit | no limit | none | none |
+
+The loss of `moon.yml` is worse than a real coded link, on purpose, so that CFDP recovery runs in most
+transfers. A command lost on the uplink is not sent again. `PrmDb.json` holds the flight side of the profile: 24
+CFDP PDUs per second for each channel, three quarters of the 31 frames per second of the downlink when one
+channel sends at a time (two sending together exceed it), and an `ack_timer` of 10 s
+for the 2.4 s round trip. The ground side of the profile is the YAMCS configuration in
+[`yamcs`](Operational/OperationalDeployment/yamcs/README.md), a copy of the one fprime-yamcs ships with the
+CFDP pace and timers of this link: with the shipped values a 60 kB uplink fails. A profile, `PrmDb.json` and
+that configuration are changed together: nothing detects a mismatch.
 
 ```text
 deployment --tcp--> fprime-link-emulator --tcp--> fprime-gds, or fprime-comm-bridge --udp--> YAMCS
@@ -206,7 +219,7 @@ CFDP, and downloads, checks and decodes the downlinked data products, including 
 
 `Operational/project/config/ComCcsdsConfig.fpp` raises the communication buffer counts of the framing
 subtopology: a 600 kB picture is about 600 CFDP PDUs, and the defaults run out of buffers. `PrmDb.json` limits
-CFDP to 16 PDUs per 1 Hz cycle.
+CFDP to 24 PDUs per 1 Hz cycle (see the link profiles above).
 
 Command string arguments hold 200 characters (`FW_CMD_STRING_MAX_SIZE`, see above), which bounds the file
 names given to `Operational.seqDispatcher.RUN` and the sequencers' `RUN` and `LOAD`.

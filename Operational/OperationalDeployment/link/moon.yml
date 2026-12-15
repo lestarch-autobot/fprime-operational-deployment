@@ -1,0 +1,30 @@
+# fprime-link-emulator between the flight software and the ground: a link at lunar distance, the profile of
+# the run on hardware (fprime-gds.yml). link-emulator.yml is the full-width, lossless link of the native run.
+# The flight software connects to "flight"; the emulator connects to "ground" (fprime-gds or
+# fprime-comm-bridge). Override both with --flight and --ground.
+#
+# Rates and delay are those of a small lunar spacecraft. Loss is worse than a real coded link, on purpose,
+# so that the recovery paths run in most transfers: about 2 % of the downlink frames and 1 % of the uplink.
+# PrmDb.json holds the flight side of this profile (CFDP PDUs per second and timers): change both together.
+
+flight: {mode: listen, host: 127.0.0.1, port: 50001}
+ground: {mode: connect, host: 127.0.0.1, port: 50000}
+control: {host: 127.0.0.1, port: 50100}
+
+# TM transfer frames down, TC frames up (ComCcsds); counts frames by packet type
+mode: ccsds
+tm_frame_size: 1024     # ComCfg.TmFrameFixedSize
+spacecraft_id: 0x44     # ComCfg.SpacecraftId
+
+seed: 1                 # drops, burst lengths and jitter repeat from run to run; change it for another draw
+
+# 256 kbit/s is 31 TM frames per second. A drop starts a burst of 1 to 8 lost frames (mean 4.5).
+downlink: {rate_bps: 256000, latency_s: 1.2, jitter_s: 0.01, drop_prob: 0.005, drop_burst_max: 8}
+# 4 kbit/s is 500 bytes per second. The uplink is shaped in chunks, not frames: a drop loses what one read
+# of the ground side carried, usually one command or one CFDP PDU, and nothing sends a lost command again.
+# A ground that sends faster than this is not refused: the emulator queues up to buffer_limit_bytes (1 MiB,
+# half an hour at this rate), so the excess arrives late, past the CFDP timers.
+uplink: {rate_bps: 4000, latency_s: 1.2, jitter_s: 0.01, drop_prob: 0.005, drop_burst_max: 3}
+
+log_file: link-emulator-events.jsonl
+log_forwards: false     # connections, commands and drops are logged; forwarded frames are only counted
