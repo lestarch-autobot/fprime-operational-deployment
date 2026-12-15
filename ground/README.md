@@ -4,7 +4,7 @@ Ground tooling of the operational deployment, as one command: `fprime-operationa
 
 ```shell
 pip install -r requirements.txt     # fprime-gds, fprime-link-emulator
-pip install ./ground                # upgrades fprime-yamcs to 0.3.0a1 or later
+pip install ./ground
 ```
 
 ## Starting the ground
@@ -28,7 +28,7 @@ after `--` are passed to `fprime-yamcs`. What `up` does depends on the installed
 
 | `fprime-yamcs` | Link emulator | CFDP entity of YAMCS |
 | --- | --- | --- |
-| 0.3.0a1 or later (installed with this package) | Started by `fprime-yamcs` through the emulator's GDS plugin | In its own configuration |
+| 0.3.0a2 or later (installed by `requirements.txt`) | Started by `fprime-yamcs` through the emulator's GDS plugin | In its own configuration |
 | 0.2.4 | Started by `up` | Added by `up`, which writes the configuration to `<logs>/yamcs-config` |
 
 The CFDP entity is ground entity 100, deployment entity 42, bucket `cfdpDown`. With 0.2.4, pass

@@ -34,7 +34,7 @@ The deployment starts without any of them: a missing device is reported with eve
 ```shell
 git submodule update --init --recursive
 python3 -m venv fprime-venv && . fprime-venv/bin/activate && pip install -r requirements.txt
-pip install ./ground               # ground tooling; upgrades fprime-yamcs to 0.3.0a1 or later
+pip install ./ground               # ground tooling
 rustup target add wasm32v1-none aarch64-unknown-linux-gnu   # WasmSequencer builds spacewasm with Rust
 ```
 
@@ -163,7 +163,7 @@ it commands and monitors the deployment but cannot transfer files.
 
 ### Ground: YAMCS
 
-[fprime-yamcs](https://github.com/fprime-community/fprime-yamcs) (0.3.0a1 or later, installed by `pip install ./ground`). Its launcher
+[fprime-yamcs](https://github.com/fprime-community/fprime-yamcs) (0.3.0a2, installed by `requirements.txt`). Its launcher
 starts `fprime-comm-bridge`, which ships with `fprime-gds`, to convert the TCP stream of the deployment to the
 UDP links of YAMCS (`tm-frame-aggregator` framing). YAMCS provides the CFDP entity. `fprime-yamcs` after 0.2.4 configures it; for 0.2.4, which does not,
 `fprime-operational-ground up` adds it (`ground/README.md`).
