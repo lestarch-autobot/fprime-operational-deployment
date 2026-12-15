@@ -10,6 +10,15 @@ from yamcs.client import YamcsClient
 from yamcs.client.core.exceptions import TimeoutError as YamcsTimeout
 from yamcs.client.core.exceptions import YamcsError
 
+# Slowest file data rate an uplink is waited for: half of what YAMCS sends on the 4 kbit/s link of moon.yml
+UPLINK_MIN_BYTES_PER_S = 200.0
+
+
+def uplink_timeout(size: int) -> float:
+    """Seconds to wait for the uplink of size bytes: two minutes and the time of the data."""
+    return 120.0 + size / UPLINK_MIN_BYTES_PER_S
+
+
 DEPLOYMENT = "/Operational_OperationalDeployment/"
 UPLINK_BUCKET = "fprimeFilesIn"
 DOWNLINK_BUCKET = "cfdpDown"
@@ -83,9 +92,11 @@ class Session:
         data: bytes,
         destination: str,
         reliable: bool = False,
-        timeout: float = 120.0,
+        timeout: float | None = None,
     ) -> str:
         """Uplink a file by CFDP and return the transfer state the ground reports.
+
+        Waits up to timeout seconds for the transfer to end, by default uplink_timeout of the size.
 
         Unreliable (class 1) transfers are unacknowledged: COMPLETED only says the ground sent every PDU.
         The flight software rejects a destination outside its receive directory with the event
@@ -96,6 +107,8 @@ class Session:
         transfer = self._cfdp().upload(
             UPLINK_BUCKET, name, destination, options={"reliable": reliable}
         )
+        if timeout is None:
+            timeout = uplink_timeout(len(data))
         with contextlib.suppress(
             YamcsTimeout
         ):  # the state says how far the transfer got

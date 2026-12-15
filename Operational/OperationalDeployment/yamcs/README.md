@@ -7,10 +7,10 @@ configuration.
 The only difference is the `CfdpService` of `etc/yamcs.fprime-project.yaml`, set for the link of
 [`link/moon.yml`](../link/moon.yml):
 
-| Argument | Shipped | Here | Reason |
+| Argument | Shipped (YAMCS default) | Here | Reason |
 | --- | --- | --- | --- |
-| `sleepBetweenPdus` | 500 ms | 1250 ms | A 512 byte PDU every 1.25 s is about 440 bytes per second, under the 500 of the 4 kbit/s uplink |
-| `eofAckTimeout` | 3 s | 10 s | The round trip is 2.4 s, and the flight software answers on its next 1 Hz cycle |
+| `sleepBetweenPdus` | 500 ms | 1250 ms | A 512 byte PDU every 1.25 s is about 420 bytes per second in TC frames (394 of file data), under the 500 of the 4 kbit/s uplink |
+| `eofAckTimeout` | 5 s | 10 s | The round trip is 2.4 s, and the flight software answers on its next 1 Hz cycle |
 | `nakTimeout` | 5 s | 10 s | As above |
 | `inactivityTimeout` | 10 s | 30 s | A burst of lost frames and a retransmission must not end a downlink |
 

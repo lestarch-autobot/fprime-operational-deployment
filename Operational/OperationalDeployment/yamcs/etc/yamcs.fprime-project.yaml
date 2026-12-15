@@ -77,7 +77,7 @@ services:
       receiverFaultHandlers:
         AckLimitReached: suspend
       # Lunar link of link/moon.yml (see ../README.md); the shipped configuration leaves these at the YAMCS defaults
-      sleepBetweenPdus: 1250     # ms between file data PDUs: about 440 bytes per second on the 4 kbit/s uplink
+      sleepBetweenPdus: 1250     # ms between file data PDUs: about 420 bytes per second in TC frames on the 4 kbit/s uplink
       eofAckTimeout: 10000       # ms; the round trip is 2.4 s
       nakTimeout: 10000          # ms
       inactivityTimeout: 30000   # ms
