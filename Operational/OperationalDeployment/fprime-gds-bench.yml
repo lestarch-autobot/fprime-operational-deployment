@@ -1,0 +1,10 @@
+# Configuration of the ground when the deployment runs on hardware: "fprime-yamcs -c fprime-gds-bench.yml"
+# from this directory starts YAMCS, fprime-comm-bridge and fprime-link-emulator, and no deployment.
+# The deployment is started on the hardware against this host, port 50001 (link-emulator-flight).
+command-line-options:
+  no-app:
+  framing-selection: space-packet-space-data-link
+  # The bridge stays on loopback: only the emulator is reachable from the hardware
+  ip-address: 127.0.0.1
+  link-emulator-flight: listen:0.0.0.0:50001
+  link-emulator-config: link/link-emulator.yml

@@ -3,11 +3,14 @@
 Ground tooling of the operational deployment, as one command: `fprime-operational-ground`.
 
 ```shell
-pip install -r requirements.txt     # fprime-yamcs, fprime-gds, fprime-link-emulator
-pip install ./ground
+pip install -r requirements.txt     # fprime-gds, fprime-link-emulator
+pip install ./ground                # upgrades fprime-yamcs to 0.3.0a1 or later
 ```
 
 ## Starting the ground
+
+`fprime-yamcs -c fprime-gds-bench.yml` in `Operational/OperationalDeployment` starts the same run without this
+package. `up` does it from any directory, and stops every process it started on SIGINT or SIGTERM.
 
 ```shell
 fprime-operational-ground up --dictionary <OperationalDeploymentTopologyDictionary.json> \
@@ -25,7 +28,7 @@ after `--` are passed to `fprime-yamcs`. What `up` does depends on the installed
 
 | `fprime-yamcs` | Link emulator | CFDP entity of YAMCS |
 | --- | --- | --- |
-| After 0.2.4 (unreleased: install its `main`) | Started by `fprime-yamcs` through the emulator's GDS plugin | In its own configuration |
+| 0.3.0a1 or later (installed with this package) | Started by `fprime-yamcs` through the emulator's GDS plugin | In its own configuration |
 | 0.2.4 | Started by `up` | Added by `up`, which writes the configuration to `<logs>/yamcs-config` |
 
 The CFDP entity is ground entity 100, deployment entity 42, bucket `cfdpDown`. With 0.2.4, pass

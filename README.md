@@ -34,6 +34,7 @@ The deployment starts without any of them: a missing device is reported with eve
 ```shell
 git submodule update --init --recursive
 python3 -m venv fprime-venv && . fprime-venv/bin/activate && pip install -r requirements.txt
+pip install ./ground               # ground tooling; upgrades fprime-yamcs to 0.3.0a1 or later
 rustup target add wasm32v1-none aarch64-unknown-linux-gnu   # WasmSequencer builds spacewasm with Rust
 ```
 
@@ -77,7 +78,8 @@ deployment --tcp--> fprime-link-emulator --tcp--> fprime-gds, or fprime-comm-bri
 | Ground | Command | What starts the emulator |
 | --- | --- | --- |
 | F´ GDS, native build | `fprime-gds` in `Operational/OperationalDeployment` | The GDS plugin of fprime-link-emulator, configured in [`fprime-gds.yml`](Operational/OperationalDeployment/fprime-gds.yml); the GDS also starts the deployment against it |
-| YAMCS | `fprime-operational-ground up --dictionary <dictionary> --link-config Operational/OperationalDeployment/link/link-emulator.yml --flight listen:<address>:<port>` | The GDS plugin of fprime-link-emulator, started by `fprime-yamcs` after 0.2.4; the [ground tooling](ground/README.md) itself with 0.2.4 |
+| YAMCS, deployment on hardware | `fprime-yamcs -c fprime-gds-bench.yml` in `Operational/OperationalDeployment` | The GDS plugin of fprime-link-emulator, configured in [`fprime-gds-bench.yml`](Operational/OperationalDeployment/fprime-gds-bench.yml); `fprime-yamcs` also starts YAMCS and `fprime-comm-bridge`, and no deployment |
+| YAMCS, native build | `fprime-yamcs` in `Operational/OperationalDeployment` | The same plugin, configured in `fprime-gds.yml`; `fprime-yamcs` also starts the deployment against it |
 
 On the Pi, from a directory that holds the binary and `PrmDb.dat`:
 
@@ -157,7 +159,7 @@ it commands and monitors the deployment but cannot transfer files.
 
 ### Ground: YAMCS
 
-[fprime-yamcs](https://github.com/fprime-community/fprime-yamcs) (installed by `requirements.txt`). Its launcher
+[fprime-yamcs](https://github.com/fprime-community/fprime-yamcs) (0.3.0a1 or later, installed by `pip install ./ground`). Its launcher
 starts `fprime-comm-bridge`, which ships with `fprime-gds`, to convert the TCP stream of the deployment to the
 UDP links of YAMCS (`tm-frame-aggregator` framing). YAMCS provides the CFDP entity. `fprime-yamcs` after 0.2.4 configures it; for 0.2.4, which does not,
 `fprime-operational-ground up` adds it (`ground/README.md`).
