@@ -1,4 +1,5 @@
-# fprime-link-emulator between the flight software and the ground: full width and lossless.
+# fprime-link-emulator between the flight software and the ground: full width and lossless, the link of the
+# native run (fprime-gds-native.yml). moon.yml is the link of the run on hardware.
 # The flight software connects to "flight"; the emulator connects to "ground" (fprime-gds or
 # fprime-comm-bridge). Override both with --flight and --ground. No setting here limits the rate, delays,
 # drops, corrupts or closes the link: the emulator only counts what passes.

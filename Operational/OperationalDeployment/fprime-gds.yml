@@ -1,7 +1,7 @@
 # Configuration of the ground for the deployment on hardware, read by "fprime-yamcs" and "fprime-gds" when
 # they are launched from this directory. fprime-yamcs starts YAMCS, fprime-comm-bridge and the GDS plugin of
 # fprime-link-emulator, and no deployment: the deployment is started on the hardware against this host,
-# port 50001 (link-emulator-flight). "-c fprime-gds-native.yml" selects the native run instead.
+# port 50001 (link-emulator-flight), through the lunar link profile of link/moon.yml. "-c fprime-gds-native.yml" selects the native run instead.
 command-line-options:
   no-app:
   # Dictionary of the cross-compiled build. A ground host that did not build it holds a copy at this path.
@@ -10,4 +10,5 @@ command-line-options:
   # The ground side stays on loopback: only the emulator is reachable from the hardware
   ip-address: 127.0.0.1
   link-emulator-flight: listen:0.0.0.0:50001
-  link-emulator-config: link/link-emulator.yml
+  # Link at lunar distance: rate, delay and loss. link/link-emulator.yml is the lossless link
+  link-emulator-config: link/moon.yml
