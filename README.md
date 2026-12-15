@@ -77,9 +77,9 @@ deployment --tcp--> fprime-link-emulator --tcp--> fprime-gds, or fprime-comm-bri
 
 | Ground | Command | What starts the emulator |
 | --- | --- | --- |
-| F´ GDS, native build | `fprime-gds` in `Operational/OperationalDeployment` | The GDS plugin of fprime-link-emulator, configured in [`fprime-gds.yml`](Operational/OperationalDeployment/fprime-gds.yml); the GDS also starts the deployment against it |
-| YAMCS, deployment on hardware | `fprime-yamcs -c fprime-gds-bench.yml` in `Operational/OperationalDeployment` | The GDS plugin of fprime-link-emulator, configured in [`fprime-gds-bench.yml`](Operational/OperationalDeployment/fprime-gds-bench.yml); `fprime-yamcs` also starts YAMCS and `fprime-comm-bridge`, and no deployment |
-| YAMCS, native build | `fprime-yamcs` in `Operational/OperationalDeployment` | The same plugin, configured in `fprime-gds.yml`; `fprime-yamcs` also starts the deployment against it |
+| F´ GDS, native build | `fprime-gds -c fprime-gds-native.yml` in `Operational/OperationalDeployment` | The GDS plugin of fprime-link-emulator, configured in [`fprime-gds-native.yml`](Operational/OperationalDeployment/fprime-gds-native.yml); the GDS also starts the deployment against it |
+| YAMCS, deployment on hardware | `fprime-yamcs` in `Operational/OperationalDeployment` | The same plugin, configured in [`fprime-gds.yml`](Operational/OperationalDeployment/fprime-gds.yml); `fprime-yamcs` also starts YAMCS and `fprime-comm-bridge`, and no deployment |
+| YAMCS, native build | `fprime-yamcs -c fprime-gds-native.yml` in `Operational/OperationalDeployment` | The same plugin, configured in `fprime-gds-native.yml`; `fprime-yamcs` also starts the deployment against it |
 
 On the Pi, from a directory that holds the binary and `PrmDb.dat`:
 
@@ -87,7 +87,11 @@ On the Pi, from a directory that holds the binary and `PrmDb.dat`:
 ./Operational_OperationalDeployment -a <emulator address> -p <emulator port>
 ```
 
-`fprime-gds --disable-link-emulator --ip-port 50001` runs the native deployment without the emulator.
+`fprime-gds.yml` names the dictionary of the cross-compiled build
+(`build-artifacts/aarch64-clang-linux/Operational_OperationalDeployment/dict/OperationalDeploymentTopologyDictionary.json`).
+On a ground host that did not build the deployment, copy the dictionary to that path of its clone.
+
+`fprime-gds -c fprime-gds-native.yml --disable-link-emulator --ip-port 50001` runs the native deployment without the emulator.
 
 One deployment is one test. A run starts with an empty YAMCS archive and an empty `DpCat` on board, so that
 its record holds that run only: give each run its own `--yamcs-data-dir` and keep the directory of the
@@ -154,7 +158,7 @@ bytes) does not fit a packet and is omitted.
 
 ### Ground: F´ GDS
 
-`Operational/OperationalDeployment/fprime-gds.yml` selects the CCSDS framing. The GDS has no CFDP entity, so
+Both configuration files select the CCSDS framing. The GDS has no CFDP entity, so
 it commands and monitors the deployment but cannot transfer files.
 
 ### Ground: YAMCS

@@ -7,12 +7,12 @@ emulator of the standard run:
 cd Operational/OperationalDeployment
 (cd seq && fprime-wasm build)          # checkout.wasm and wait.wasm, which the sequence tests run
 cp seq/target/wasm32v1-none/release/*.wasm ../../build-artifacts/Linux/Operational_OperationalDeployment/bin/
-fprime-gds --gui none &                # reads fprime-gds.yml: GDS, link emulator and the native deployment
+fprime-gds -c fprime-gds-native.yml --gui none &   # GDS, link emulator and the native deployment
 pytest test/int --dictionary <OperationalDeploymentTopologyDictionary.json>
 ```
 
-On a Raspberry Pi, start the GDS with `--no-app --app=` (`--app=` clears the path set in `fprime-gds.yml`), give the emulator an address the Pi can reach
-(`--link-emulator-flight listen:<address>:50001`) and start the deployment against it.
+On a Raspberry Pi, start the GDS with `fprime-gds --gui none` (`fprime-gds.yml`: no deployment, the emulator
+listens on port 50001 of every address) and start the deployment against it.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |

@@ -9,7 +9,7 @@ pip install ./ground                # upgrades fprime-yamcs to 0.3.0a1 or later
 
 ## Starting the ground
 
-`fprime-yamcs -c fprime-gds-bench.yml` in `Operational/OperationalDeployment` starts the same run without this
+`fprime-yamcs` in `Operational/OperationalDeployment` starts the same run without this
 package. `up` does it from any directory, and stops every process it started on SIGINT or SIGTERM.
 
 ```shell

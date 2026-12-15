@@ -18,23 +18,21 @@ fprime-util build
 
 ## Running the application and F' GDS
 
-`fprime-gds` in this directory starts the F' GDS, the link emulator (through its GDS plugin) and the
-application binary of the native build. [`fprime-gds.yml`](fprime-gds.yml) holds the options: the GDS listens
+`fprime-gds -c fprime-gds-native.yml` in this directory starts the F' GDS, the link emulator (through its GDS
+plugin) and the application binary of the native build. [`fprime-gds-native.yml`](fprime-gds-native.yml) holds the options: the GDS listens
 on port 50000, the emulator on 50001 in front of it, and the application connects to the emulator.
 
 ```
 cd Operational/OperationalDeployment
-fprime-gds
+fprime-gds -c fprime-gds-native.yml
 ```
 
-To run the ground system and the emulator without starting the application:
+[`fprime-gds.yml`](fprime-gds.yml), the default, is the run with the deployment on hardware: the ground system
+and the emulator start, listening on every address, and no application. `fprime-yamcs` reads the same files.
 ```
 cd Operational/OperationalDeployment
-fprime-gds --no-app --app=
+fprime-gds
 ```
-
-`--app=` clears the `app` path that `fprime-gds.yml` sets: with fprime-gds 4.4.0, `--no-app` alone stops at
-`'str' object has no attribute 'name'` when a configuration file names the application.
 
 The application binary may then be run independently from the created 'bin' directory, which also holds
 `PrmDb.dat`:

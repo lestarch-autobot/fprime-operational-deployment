@@ -1,16 +1,13 @@
-# Configuration of the F´ GDS when it is launched from this directory.
-# The deployment downlinks CCSDS TM frames and takes CCSDS TC frames over TCP.
-# The GDS plugin of fprime-link-emulator starts the emulator in front of the GDS (port 50000), and the
-# deployment is started against the emulator (port 50001) instead: the standard run, full width and lossless.
-# "fprime-gds --disable-link-emulator --ip-port 50001" runs without the emulator.
-# "app" is named because the build puts PrmDb.dat beside the binary, which defeats the automatic detection
-# (native Linux build; paths are relative to this directory).
+# Configuration of the ground for the deployment on hardware, read by "fprime-yamcs" and "fprime-gds" when
+# they are launched from this directory. fprime-yamcs starts YAMCS, fprime-comm-bridge and the GDS plugin of
+# fprime-link-emulator, and no deployment: the deployment is started on the hardware against this host,
+# port 50001 (link-emulator-flight). "-c fprime-gds-native.yml" selects the native run instead.
 command-line-options:
-  app: ../../build-artifacts/Linux/Operational_OperationalDeployment/bin/Operational_OperationalDeployment
+  no-app:
+  # Dictionary of the cross-compiled build. A ground host that did not build it holds a copy at this path.
+  dictionary: ../../build-artifacts/aarch64-clang-linux/Operational_OperationalDeployment/dict/OperationalDeploymentTopologyDictionary.json
   framing-selection: space-packet-space-data-link
-  # Loopback only, so that a deployment cannot reach the GDS around the emulator from another host
+  # The ground side stays on loopback: only the emulator is reachable from the hardware
   ip-address: 127.0.0.1
-  link-emulator-flight: listen:127.0.0.1:50001
+  link-emulator-flight: listen:0.0.0.0:50001
   link-emulator-config: link/link-emulator.yml
-  # Same port as link-emulator-flight
-  application-arguments: ["-a", "127.0.0.1", "-p", "50001"]
