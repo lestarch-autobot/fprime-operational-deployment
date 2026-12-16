@@ -218,15 +218,19 @@ def test_morning_sequence_schedules_a_pass(fprime_test_api):
     time.sleep(5)
     fprime_test_api.send_command("Operational.comStub.SET_LINK", ["OPEN"])
     fprime_test_api.assert_event_sequence(
-        ["CdhCore.cmdDisp.NoOpReceived", "DataProducts.dpCat.DpFileAdded", "Operational.comStub.LinkOpened"],
+        ["CdhCore.cmdDisp.NoOpReceived", "DataProducts.dpWriter.FileWritten", "Operational.comStub.LinkOpened"],
         timeout=TIMEOUT_S,
     )
     time.sleep(5)
     names = [event.get_template().get_full_name() for event in fprime_test_api.get_event_test_history().retrieve()]
-    assert "DataProducts.dpCat.SendingProduct" not in names, "the catalog restarted with the link closed"
+    for name in ("DataProducts.dpCat.SendingProduct", "DataProducts.dpCat.CatalogXmitRangeStarted"):
+        assert name not in names, "the catalog restarted with the link closed"
     command(fprime_test_api, "Operational.eventLoggerDp.StartComDp", [100, 5])
     # The next pass starts the catalog: it is not already sending. The GDS has no CFDP entity, so the file
     # itself does not complete here; the bench run shows that
+    # (the first file of the pass failed for that reason and the catalog halted; it is built again)
+    command(fprime_test_api, "DataProducts.dpCat.BUILD_CATALOG")
+    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", timeout=TIMEOUT_S)
     fprime_test_api.clear_histories()
     command(fprime_test_api, "DataProducts.dpCat.START_XMIT_CATALOG", ["NO_WAIT", "False"])
     fprime_test_api.assert_event("DataProducts.dpCat.SendingProduct", timeout=TIMEOUT_S)
