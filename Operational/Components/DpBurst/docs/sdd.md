@@ -20,8 +20,10 @@ catalog is being sent, and while the link is closed. It carries no science; its 
 
 `BURST` only records the burst and returns; the products are written by `run`, on a rate group (10 Hz in
 this deployment). At each tick the component requests a buffer and writes a product, again and again, until
-the burst is complete or a buffer is refused. A refused buffer is not an error: the pool of `DpManager` is
-smaller than a burst, and the burst goes on as `DpWriter` returns buffers. The burst is therefore as fast as
+the burst is complete or a buffer is refused. A refused buffer does not end the burst: it goes on as
+`DpWriter` returns buffers. A burst larger than the buffers free (16 in this deployment) is a starvation
+test: it takes every buffer at each tick, so other sources are refused meanwhile, and `DpManager` reports
+each refusal as `BufferAllocationFailed` (warning high, throttled after 10). The burst is therefore as fast as
 the data product chain allows, and `BurstComplete` reports the ticks it took and how many of them ended for
 want of a buffer.
 

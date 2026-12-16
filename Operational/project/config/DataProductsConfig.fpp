@@ -9,9 +9,10 @@ module DataProductsConfig {
 
     module QueueSizes {
         # A burst of 10 products (dpBurst) reaches each of these queues while the recorders and the
-        # camera write theirs: a full queue is an assertion, so each holds twice the burst
+        # camera write theirs: a full queue is an assertion, so each holds twice the burst. dpMgr takes
+        # as many products in one tick as there are buffers (16), from a rate group of higher priority
         constant dpCat    = 20
-        constant dpMgr  = 10
+        constant dpMgr  = 40
         constant dpWriter   = 20
         constant dpBufferAccumulator = 20
         constant dpBufferManager   = 10

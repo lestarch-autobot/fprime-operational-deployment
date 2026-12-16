@@ -129,9 +129,8 @@ def activities(
             continue
         if item["kind"] == "evening":
             due = int(item["start"].timestamp()) + timing.burst_delay_s
-            if due >= end:
-                raise PlanError(f"pass {item['name']} ends before its burst, {timing.burst_delay_s} s after its start")
-            wanted.append(Activity("pass", item["name"] + "-burst", due, BURST_SEQUENCE))
+            if due < end:  # a pass that ends before its burst has none: its start and end rows matter more
+                wanted.append(Activity("pass", item["name"] + "-burst", due, BURST_SEQUENCE))
         elif item["kind"] == "morning":
             later = [other["start"] for other in passes if other["start"] > item["start"]]
             if later:

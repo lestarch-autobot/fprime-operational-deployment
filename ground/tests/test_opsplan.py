@@ -327,9 +327,12 @@ def test_three_days_of_the_most_passes_with_bursts_fit_the_table(tmp_path):
     assert len([item for item in wanted if item.table == "pass"]) == 36 <= table["rows"] - table["reserved"]
 
 
-def test_an_evening_pass_that_ends_before_its_burst_is_refused(tmp_path):
+def test_an_evening_pass_that_ends_before_its_burst_has_none_and_keeps_its_rows(tmp_path):
     passes, zone = opsplan.load_passes(_plan(tmp_path))
-    with pytest.raises(opsplan.PlanError, match="burst"):
-        opsplan.activities(passes, zone, dt.date(2026, 12, 16), 1, [], opsplan.Timing(burst_delay_s=75 * 60), True)
+    late = opsplan.Timing(burst_delay_s=75 * 60)
+    wanted = opsplan.activities(passes, zone, dt.date(2026, 12, 16), 1, [], late, True)
+    names = [item.name for item in wanted]
+    assert "2026-12-16-evening-burst" not in names
+    assert {"2026-12-16-evening-start", "2026-12-16-evening-end", "2026-12-16-morning-gap-burst"} <= set(names)
     with pytest.raises(opsplan.PlanError, match="burst_delay_s"):
         opsplan.Timing(burst_delay_s=5)

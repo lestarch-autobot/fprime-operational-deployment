@@ -202,9 +202,9 @@ fprime-operational-ground uplink seq/target/wasm32v1-none/release/morning.wasm m
 fprime-operational-ground cmd Operational.seqDispatcher.RUN fileName=uplink/morning.wasm block=NO_BLOCK
 ```
 
-The tables are `seqScheduler` (64 rows: row 0 is the start-up row, then up to 10 rows a day) and
-`collectScheduler` (16 rows, `collectSched.tbl`). `pass_open.wasm`, `pass_start.wasm`, `pass_end.wasm` and
-`timelapse.wasm` are in the working directory of the flight software.
+The tables are `seqScheduler` (64 rows: row 0 is the start-up row, then up to 10 rows a day, 12 with `--bursts`) and
+`collectScheduler` (16 rows, `collectSched.tbl`). `pass_open.wasm`, `pass_start.wasm`, `pass_end.wasm`,
+`burst.wasm` and `timelapse.wasm` are in the working directory of the flight software.
 
 **Flight rule: every morning sequence ends with `SAVE_TABLE` of each scheduler it wrote.** `SET_ROW` changes
 the table in memory only; without the save a restart loses every pass and the link stays closed.
@@ -225,6 +225,8 @@ What the base does not provide, and what is done instead:
 - Three days are written each morning: after a missed morning pass the next two days are still on board.
 - A row due less than 120 s after the sequence runs is not written (`--not-before`): the scheduler skips a row
   it finds late. On the first day, open the link and run the sequence by hand before the first pass.
+- To open the link by hand after a `pass_end`, run `pass_open.wasm` (`seqDispatcher.RUN`) instead of
+  `SET_LINK OPEN` alone: CFDP is still frozen, and a frozen channel completes no uplink. A restart thaws it.
 - The copy on the ground is changed when the sequence is written, not when it has run on board.
 - The emulator follows the plan and flight software follows the rows it was sent. If they differ, data is sent
   into a closed link and lost: the error an operations test should show.
