@@ -92,6 +92,7 @@ telemetry packets OperationalPackets {
   packet Liveness id 4 group 1 {
     Operational.bootCounter.BootCount
     Operational.bootCounter.Status
+    Operational.bootCounter.StartTime
     CdhCore.cmdDisp.CommandsDispatched
     Operational.comStub.Link
     Operational.comStub.FramesRefused

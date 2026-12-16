@@ -2148,6 +2148,50 @@
       "annotation" : "Send file status enum"
     },
     {
+      "kind" : "enum",
+      "qualifiedName" : "Operational.BootCountStatus",
+      "representationType" : {
+        "name" : "I32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : true
+      },
+      "enumeratedConstants" : [
+        {
+          "name" : "NOT_COUNTED",
+          "value" : 0,
+          "annotation" : "configure was not called"
+        },
+        {
+          "name" : "OK",
+          "value" : 1,
+          "annotation" : "The stored count was read, incremented and stored"
+        },
+        {
+          "name" : "NEW_FILE",
+          "value" : 2,
+          "annotation" : "There was no file: the count starts at 1"
+        },
+        {
+          "name" : "INVALID_FILE",
+          "value" : 3,
+          "annotation" : "The file was read and is short, long or fails its check: the count starts again at 1"
+        },
+        {
+          "name" : "READ_FAILED",
+          "value" : 4,
+          "annotation" : "The file exists and could not be read: the count is not known (0), the file is left as it is"
+        },
+        {
+          "name" : "STORE_FAILED",
+          "value" : 5,
+          "annotation" : "The count could not be stored: the next start will report this count again"
+        }
+      ],
+      "default" : "Operational.BootCountStatus.NOT_COUNTED",
+      "annotation" : "Result of counting the start in the boot count file"
+    },
+    {
       "kind" : "struct",
       "qualifiedName" : "MpuImu.ImuData",
       "members" : {
@@ -28469,6 +28513,64 @@
       "annotation" : "Validation: rows with a sequence file that cannot be opened, beyond those that each got an event"
     },
     {
+      "name" : "Operational.bootCounter.BootCounted",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Starts counted, this one included"
+        },
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "Operational.BootCountStatus",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Result of counting it in the file"
+        }
+      ],
+      "id" : 268546048,
+      "format" : "Start {} counted: {}",
+      "annotation" : "The start was counted"
+    },
+    {
+      "name" : "Operational.bootCounter.BootCountNotStored",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Count reported for this start"
+        },
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "Operational.BootCountStatus",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Reason"
+        }
+      ],
+      "id" : 268546049,
+      "format" : "Start {} not stored: {}",
+      "annotation" : "The start was not counted in the file"
+    },
+    {
       "name" : "Bmp280.bmpManager.PressureOversamplingUpdated",
       "severity" : "ACTIVITY_HI",
       "formalParams" : [
@@ -31528,6 +31630,40 @@
       "annotation" : "Count of SKIPPED rows"
     },
     {
+      "name" : "Operational.bootCounter.BootCount",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268546048,
+      "telemetryUpdate" : "always",
+      "annotation" : "Starts counted, this one included"
+    },
+    {
+      "name" : "Operational.bootCounter.Status",
+      "type" : {
+        "name" : "Operational.BootCountStatus",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268546049,
+      "telemetryUpdate" : "always",
+      "annotation" : "Result of counting this start in the file"
+    },
+    {
+      "name" : "Operational.bootCounter.StartTime",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268546050,
+      "telemetryUpdate" : "always",
+      "annotation" : "Time of the first run after this start, in seconds: differs at each start, with or without the file"
+    },
+    {
       "name" : "Bmp280.bmpManager.Reading",
       "type" : {
         "name" : "Bmp280.Bmp280Data",
@@ -32170,6 +32306,9 @@
           "id" : 4,
           "group" : 1,
           "members" : [
+            "Operational.bootCounter.BootCount",
+            "Operational.bootCounter.Status",
+            "Operational.bootCounter.StartTime",
             "CdhCore.cmdDisp.CommandsDispatched",
             "Operational.comStub.Link",
             "Operational.comStub.FramesRefused",

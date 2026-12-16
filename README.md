@@ -119,7 +119,9 @@ product (`DpCat/Dp_<id>_<seconds>_<microseconds>.fdp` is 42 characters).
 `Operational.bootCounter` (`Operational.BootCounter`, [SDD](Operational/Components/BootCounter/docs/sdd.md))
 counts the starts of the software in `bootCount.dat`. The file is read, incremented and written once at
 start-up; the count is then held in memory and sent as `BootCount` and `Status` in the realtime `Liveness`
-packet. The ground sees a restart as a changed `BootCount` at its next contact. This does not depend on a
+packet, with `StartTime`, the time of the first report after the start. A restart shows at the next contact
+as a changed `BootCount`, or as a changed `StartTime` when the file could not be read or written. The
+operator compares them with the last contact: the ground tool does not. This does not depend on a
 stored product, on start-up events surviving the drop-oldest queue of a long closed period, or on a FATAL
 being recorded: a FATAL ends the process 1 s later and may never reach a product, and a ground that ignores a
 reused CFDP transaction number (issue 10) would not receive that product anyway.
@@ -210,7 +212,7 @@ What the base does not provide, and what is done instead:
 
 | Wanted | Missing | Done instead |
 | --- | --- | --- |
-| The sequence finds the next free row, and the table is a circular buffer on board | Nothing tells a sequence which rows are free, and no command adds a row without an index ([issue 7](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/7)) | The ground keeps a copy of both tables (`ops-tables.json`) and writes each row index into the sequence: an empty row first, else the row whose time passed longest ago. A row still to come is never taken. `DUMP_TABLE` is the check of the copy |
+| The sequence finds the next free row, and the table is a circular buffer on board | Nothing tells a sequence which rows are free, and no command adds a row without an index ([issue 7](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/7)) | The ground keeps a copy of both tables (`ops-tables.json`) and writes each row index into the sequence: an empty row first, else the row whose time passed longest ago. A row still to come is never taken. Nothing compares the copy with the table on board: `DUMP_TABLE` writes the table as a product for the operator to compare. Rows no longer planned are disabled in each sequence until their time passes or their row is reused. Planning fewer `--days` than before does not withdraw the later days |
 | The morning sequence runs when its upload completes | `CfdpManager` does not announce a received file, so `Svc.FileDispatcher` cannot be used ([issue 8](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/8)) | The operator sends `seqDispatcher.RUN` after the uplink |
 | The catalog keeps sending what is written during a pass, and stops for good at its end | `STOP_XMIT_CATALOG` does not clear `remainActive`: the next product written restarts the catalog into the closed link, and the next `pass_start` then fails ([issue 9](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/9)) | `pass_start` starts the catalog with `remainActive` false: a product written after the catalog finishes waits for the next pass |
 | The end sequence waits until the catalog is idle | `STOP_XMIT_CATALOG` returns before the file in flight ends, and no channel reports idle | A fixed wait of 60 s |

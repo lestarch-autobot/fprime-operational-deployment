@@ -5,7 +5,8 @@ module Operational {
         NOT_COUNTED @< configure was not called
         OK @< The stored count was read, incremented and stored
         NEW_FILE @< There was no file: the count starts at 1
-        INVALID_FILE @< The file could not be read or failed its check: the count starts again at 1
+        INVALID_FILE @< The file was read and is short, long or fails its check: the count starts again at 1
+        READ_FAILED @< The file exists and could not be read: the count is not known (0), the file is left as it is
         STORE_FAILED @< The count could not be stored: the next start will report this count again
     }
 
@@ -34,6 +35,9 @@ module Operational {
 
         @ Result of counting this start in the file
         telemetry Status: BootCountStatus
+
+        @ Time of the first run after this start, in seconds: differs at each start, with or without the file
+        telemetry StartTime: U32
 
         time get port timeCaller
         text event port logTextOut

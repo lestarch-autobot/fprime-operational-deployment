@@ -29,13 +29,15 @@ class BootCounter final : public BootCounterComponentBase {
     void configure(const Fw::ConstStringBase& fileName);
 
     //! Starts counted, this one included; 0 before configure
+    //! (also 0 when the file could not be read)
     U32 getCount() const;
 
   private:
     //! Rate group tick: reports the count, and the start-up event once
     void run_handler(FwIndexType portNum, U32 context) override;
 
-    //! Read the stored count; false when the file is missing (status NEW_FILE) or invalid (INVALID_FILE)
+    //! Read the stored count; false when the file is missing (status NEW_FILE), has invalid content
+    //! (INVALID_FILE) or could not be read (READ_FAILED)
     static bool readCount(const Fw::ConstStringBase& fileName, U32& count, BootCountStatus& status);
 
     //! Store the count in a temporary file, then move it over the file
@@ -43,7 +45,8 @@ class BootCounter final : public BootCounterComponentBase {
 
     U32 m_count = 0;                                          //!< Starts counted
     BootCountStatus m_status = BootCountStatus::NOT_COUNTED;  //!< Result of configure
-    bool m_reported = false;                                  //!< The start-up event was sent
+    U32 m_startTime = 0;
+    bool m_reported = false;  //!< The start-up event was sent
 };
 
 }  // namespace Operational

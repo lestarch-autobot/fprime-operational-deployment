@@ -71,6 +71,8 @@ def test_boot_count(fprime_test_api):
     assert count >= 1
     status = fprime_test_api.assert_telemetry("Operational.bootCounter.Status", timeout=TIMEOUT_S).get_val()
     assert status in ("OK", "NEW_FILE")
+    started = fprime_test_api.assert_telemetry("Operational.bootCounter.StartTime", timeout=TIMEOUT_S).get_val()
+    assert 0 < started <= time.time()
 
 
 @pytest.mark.parametrize("logger, priority", [("eventLoggerDp", 5), ("tlmLoggerDp", 20)])

@@ -135,7 +135,8 @@ def empty_state() -> dict:
 
 
 def load_state(path: Path) -> dict:
-    """The ground copy of the tables: for each table, row index to {name, due, file}."""
+    """The ground copy of the tables: for each table, row index to {name, due, file}, and withdrawn when the row
+    is to be disabled on board."""
     path = Path(path)
     if not path.exists():
         return empty_state()
@@ -155,15 +156,22 @@ def load_state(path: Path) -> dict:
 
 
 def withdraw(state: dict, wanted: list[Activity], now: int, first: int, last: int) -> list[tuple[int, Activity]]:
-    """Remove from `state` the rows due from `first` to `last` that are still to come and are no longer wanted
-    (the plan or the collection times changed); returns them as (row index, activity) to disable on board."""
+    """Mark as withdrawn in `state` the rows due from `first` to `last` that are still to come and are no longer
+    wanted (the plan or the collection times changed); returns every withdrawn row still to come as (row index,
+    activity) to disable on board.
+
+    A withdrawn row stays in the state until its row is given to another activity, so each sequence generated
+    before its time repeats the disable: a rerun, or a morning whose sequence never ran, loses none. Rows after
+    `last` are left alone: planning fewer days does not withdraw the later days.
+    """
     names = {(item.table, item.name) for item in wanted}
     gone = []
     for name, table in state["tables"].items():
-        for index, row in list(table.items()):
+        for index, row in table.items():
             if max(now, first) <= row["due"] < last and (name, row["name"]) not in names:
+                row["withdrawn"] = True
+            if row.get("withdrawn") and row["due"] >= now:
                 gone.append((int(index), Activity(name, row["name"], row["due"], row["file"])))
-                del table[index]
     return sorted(gone, key=lambda item: (item[1].table, item[0]))
 
 
@@ -171,8 +179,8 @@ def assign(state: dict, wanted: list[Activity], now: int, timing: Timing) -> lis
     """Give each activity a row and record it in `state`; returns (row index, activity) in table and time order.
 
     An activity the state already holds keeps its row, so a rerun of a morning writes the same rows. A new one
-    takes an empty row, else the row whose time passed longest ago: the table is used as a circular buffer. A row
-    still to come is never taken.
+    takes an empty row, else a withdrawn row, else the row whose time passed longest ago: the table is used as a
+    circular buffer. A row still to come and not withdrawn is never taken.
     """
     writes = []
     for item in wanted:
@@ -185,9 +193,12 @@ def assign(state: dict, wanted: list[Activity], now: int, timing: Timing) -> lis
             index = held[0]
         else:
             free = [str(i) for i in range(limits["reserved"], limits["rows"]) if str(i) not in table]
+            withdrawn = sorted(int(i) for i, row in table.items() if row.get("withdrawn"))
             past = sorted((row["due"], int(i)) for i, row in table.items() if row["due"] < now)
             if free:
                 index = free[0]
+            elif withdrawn:
+                index = str(withdrawn[0])
             elif past:
                 index = str(past[0][1])
             else:
@@ -279,8 +290,10 @@ def plan_morning(
         int(dt.datetime.combine(date, dt.time(), tzinfo=zone).timestamp())
         for date in (day, day + dt.timedelta(days=days))
     )
-    gone = withdraw(state, wanted, now, first, last)
+    withdraw(state, wanted, now, first, last)
     writes = assign(state, wanted, now, timing)
+    # after the writes: a withdrawn row given to a new activity is written, not disabled
+    gone = withdraw(state, wanted, now, first, last)
     if not writes:
         raise PlanError(f"no row of {day} and the {days - 1} days after it is still to come")
     return sequence_source(writes, day.isoformat(), gone), writes, state, gone

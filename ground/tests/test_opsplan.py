@@ -193,12 +193,51 @@ def test_rows_no_longer_planned_are_disabled_and_freed(tmp_path):
     for index, item in gone:
         scheduler = opsplan.TABLES[item.table]["scheduler"]
         assert f"Operational.{scheduler}.SET_ROW_ENABLED({index}, Dict::Fw::Enabled::DISABLED);" in source
-    held = {row["name"] for table in state["tables"].values() for row in table.values()}
-    assert not held & {item.name for _, item in gone}
-    # a row of a day outside the days planned is left alone
+    withdrawn = {
+        row["name"] for table in state["tables"].values() for row in table.values() if row.get("withdrawn")
+    }
+    assert withdrawn == {item.name for _, item in gone}
+    # a rerun, or a later sequence when this one never ran, repeats the disables
     opsplan.store_state(state_path, state)
-    _, _, _, gone = opsplan.plan_morning(_plan(tmp_path, shorts=1), state_path, day, 1, [dt.time(10, 0)], TIMING)
-    assert gone == []
+    again, _writes, state, repeated = opsplan.plan_morning(
+        _plan(tmp_path, shorts=1), state_path, day, 2, [dt.time(10, 0)], TIMING
+    )
+    assert again == source and repeated == gone
+    # a withdrawn row whose time has passed is no longer disabled
+    opsplan.store_state(state_path, state)
+    _, _, _, later = opsplan.plan_morning(
+        _plan(tmp_path, shorts=1), state_path, dt.date(2026, 12, 17), 1, [dt.time(10, 0)], TIMING
+    )
+    assert sorted(item.name for _, item in later) == [
+        "2026-12-17-collect-0900",
+        "2026-12-17-short-2-end",
+        "2026-12-17-short-2-start",
+    ]
+
+
+def test_a_row_after_the_days_planned_is_left_alone(tmp_path):
+    state_path = tmp_path / "state.json"
+    day = dt.date(2026, 12, 16)
+    _, _, state, _ = opsplan.plan_morning(_plan(tmp_path, shorts=2), state_path, day, 2, NINE, TIMING)
+    opsplan.store_state(state_path, state)
+    _, _, _, gone = opsplan.plan_morning(_plan(tmp_path, shorts=1), state_path, day, 1, NINE, TIMING)
+    assert sorted(item.name for _, item in gone) == ["2026-12-16-short-2-end", "2026-12-16-short-2-start"]
+
+
+def test_a_withdrawn_row_is_reused_before_a_row_that_ran(tmp_path):
+    state_path = tmp_path / "state.json"
+    state = opsplan.empty_state()
+    rows = opsplan.TABLES["collect"]["rows"]
+    for index in range(rows):
+        state["tables"]["collect"][str(index)] = {"name": f"old-{index}", "due": _epoch(15, 9) + index, "file": "f"}
+    state["tables"]["collect"]["5"] = {"name": "dropped", "due": _epoch(20, 9), "file": "f", "withdrawn": True}
+    opsplan.store_state(state_path, state)
+    source, writes, state, gone = opsplan.plan_morning(
+        _plan(tmp_path), state_path, dt.date(2026, 12, 16), 1, NINE, TIMING
+    )
+    assert [index for index, item in writes if item.table == "collect"] == [5]
+    assert gone == [] and "DISABLED" not in source
+    assert "withdrawn" not in state["tables"]["collect"]["5"]
 
 
 def test_a_plan_with_no_collection_run_writes_the_passes_only(tmp_path):
