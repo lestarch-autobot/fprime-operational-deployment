@@ -1,8 +1,8 @@
 {
   "metadata" : {
     "deploymentName" : "Operational.OperationalDeployment",
-    "projectVersion" : "989c967-dirty",
-    "frameworkVersion" : "v4.4.0-239-g62fb0bf6073",
+    "projectVersion" : "a7870ec-dirty",
+    "frameworkVersion" : "771d0f74f",
     "libraryVersions" : [
       "fprime-sensors@v4.4.0-6-geb01c48"
     ],
@@ -3434,85 +3434,6 @@
       "annotation" : "The id type."
     },
     {
-      "kind" : "array",
-      "qualifiedName" : "Svc.TlmPacketizer.SectionConfigs",
-      "size" : 2,
-      "elementType" : {
-        "name" : "Svc.TlmPacketizer.GroupConfigs",
-        "kind" : "qualifiedIdentifier"
-      },
-      "default" : [
-        [
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          }
-        ],
-        [
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          }
-        ]
-      ]
-    },
-    {
       "kind" : "alias",
       "qualifiedName" : "FwIndexType",
       "type" : {
@@ -3618,6 +3539,85 @@
       ],
       "default" : "Svc.FileManager.GenerateDpStage.OPEN",
       "annotation" : "Where a data product generation failure occurred"
+    },
+    {
+      "kind" : "array",
+      "qualifiedName" : "Svc.TlmPacketizer.SectionConfigs",
+      "size" : 2,
+      "elementType" : {
+        "name" : "Svc.TlmPacketizer.GroupConfigs",
+        "kind" : "qualifiedIdentifier"
+      },
+      "default" : [
+        [
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 0,
+              "max" : 0
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN_OR_EVERY_MAX",
+              "min" : 0,
+              "max" : 60
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 0,
+              "max" : 0
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.SEND_NEVER",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 3600,
+              "max" : 0
+            }
+          }
+        ],
+        [
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 0,
+              "max" : 0
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN_OR_EVERY_MAX",
+              "min" : 10,
+              "max" : 60
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 20,
+              "max" : 0
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.SEND_NEVER",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 3600,
+              "max" : 0
+            }
+          }
+        ]
+      ]
     },
     {
       "kind" : "array",
@@ -5945,7 +5945,7 @@
             "signed" : false
           },
           "ref" : false,
-          "annotation" : "Ping warning threshold"
+          "annotation" : "Ping warning threshold, in health-check cycles"
         },
         {
           "name" : "fatalValue",
@@ -5956,7 +5956,7 @@
             "signed" : false
           },
           "ref" : false,
-          "annotation" : "Ping fatal threshold"
+          "annotation" : "Ping fatal threshold, in health-check cycles"
         }
       ],
       "queueFullBehavior" : "assert",
@@ -6696,6 +6696,80 @@
       ],
       "queueFullBehavior" : "assert",
       "annotation" : "Clear event throttling"
+    },
+    {
+      "name" : "DataProducts.dpWriter.SET_PROC_OVERRIDE_STATE",
+      "commandKind" : "async",
+      "opcode" : 67117057,
+      "formalParams" : [
+        {
+          "name" : "state",
+          "type" : {
+            "name" : "Fw.Enabled",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "ENABLED replaces the header processing types with the override mask; DISABLED restores header-controlled processing"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Enable or disable the processing override applied to every data product container"
+    },
+    {
+      "name" : "DataProducts.dpWriter.ADD_PROC_OVERRIDE",
+      "commandKind" : "async",
+      "opcode" : 67117058,
+      "formalParams" : [
+        {
+          "name" : "procType",
+          "type" : {
+            "name" : "Fw.DpCfg.ProcType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "The processing type to add"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Add a processing type to the processing override mask"
+    },
+    {
+      "name" : "DataProducts.dpWriter.REMOVE_PROC_OVERRIDE",
+      "commandKind" : "async",
+      "opcode" : 67117059,
+      "formalParams" : [
+        {
+          "name" : "procType",
+          "type" : {
+            "name" : "Fw.DpCfg.ProcType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "The processing type to remove"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Remove a processing type from the processing override mask"
+    },
+    {
+      "name" : "DataProducts.dpWriter.SET_PROC_OVERRIDE_MASK",
+      "commandKind" : "async",
+      "opcode" : 67117060,
+      "formalParams" : [
+        {
+          "name" : "procTypes",
+          "type" : {
+            "name" : "U8",
+            "kind" : "integer",
+            "size" : 8,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Bit mask of Fw.DpCfg.ProcType values selected for every container while the override is ENABLED"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Set the processing override mask directly"
     },
     {
       "name" : "DataProducts.dpBufferAccumulator.BA_SetMode",
@@ -10059,9 +10133,9 @@
           {
             "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
             "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN_OR_EVERY_MAX",
               "min" : 0,
-              "max" : 0
+              "max" : 60
             }
           },
           {
@@ -10073,10 +10147,10 @@
             }
           },
           {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "sendState" : "Svc.TlmSendState.SEND_NEVER",
             "rates" : {
               "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
+              "min" : 3600,
               "max" : 0
             }
           }
@@ -10093,24 +10167,24 @@
           {
             "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
             "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN_OR_EVERY_MAX",
+              "min" : 10,
+              "max" : 60
             }
           },
           {
             "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
             "rates" : {
               "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
+              "min" : 20,
               "max" : 0
             }
           },
           {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "sendState" : "Svc.TlmSendState.SEND_NEVER",
             "rates" : {
               "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
+              "min" : 3600,
               "max" : 0
             }
           }
@@ -14532,6 +14606,95 @@
       }
     },
     {
+      "name" : "DataProducts.dpWriter.ProcOverrideStateSet",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "state",
+          "type" : {
+            "name" : "Fw.Enabled",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "ENABLED replaces the header processing types with the mask; DISABLED restores header-controlled processing"
+        },
+        {
+          "name" : "procTypes",
+          "type" : {
+            "name" : "U8",
+            "kind" : "integer",
+            "size" : 8,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "The bit mask of processing types selected while ENABLED"
+        }
+      ],
+      "id" : 67117064,
+      "format" : "Processing override state set: {} processing types {x}",
+      "annotation" : "The processing override state was set"
+    },
+    {
+      "name" : "DataProducts.dpWriter.ProcOverrideMaskSet",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "state",
+          "type" : {
+            "name" : "Fw.Enabled",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "The override state the mask applies under"
+        },
+        {
+          "name" : "procTypes",
+          "type" : {
+            "name" : "U8",
+            "kind" : "integer",
+            "size" : 8,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "The new bit mask of processing types selected while ENABLED"
+        }
+      ],
+      "id" : 67117065,
+      "format" : "Processing override mask set: {} processing types {x}",
+      "annotation" : "The processing override mask was set"
+    },
+    {
+      "name" : "DataProducts.dpWriter.ProcOverrideInvalid",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "procTypes",
+          "type" : {
+            "name" : "U8",
+            "kind" : "integer",
+            "size" : 8,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "The requested bit mask of processing types"
+        },
+        {
+          "name" : "allowed",
+          "type" : {
+            "name" : "U8",
+            "kind" : "integer",
+            "size" : 8,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "The bit mask of processing types that have a processing port"
+        }
+      ],
+      "id" : 67117066,
+      "format" : "Processing override rejected: processing types {x} exceed configured {x}",
+      "annotation" : "A processing override mask was rejected"
+    },
+    {
       "name" : "DataProducts.dpWriter.FileWritten",
       "severity" : "ACTIVITY_LO",
       "formalParams" : [
@@ -14557,7 +14720,7 @@
           "annotation" : "The file name"
         }
       ],
-      "id" : 67117064,
+      "id" : 67117067,
       "format" : "Wrote {} bytes to file {}",
       "annotation" : "File written"
     },
@@ -26776,6 +26939,28 @@
       "annotation" : "The number of errors"
     },
     {
+      "name" : "DataProducts.dpWriter.ProcOverrideState",
+      "type" : {
+        "name" : "Fw.Enabled",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 67117061,
+      "telemetryUpdate" : "on change",
+      "annotation" : "The processing override state: ENABLED replaces the header processing types with ProcOverrideMask"
+    },
+    {
+      "name" : "DataProducts.dpWriter.ProcOverrideMask",
+      "type" : {
+        "name" : "U8",
+        "kind" : "integer",
+        "size" : 8,
+        "signed" : false
+      },
+      "id" : 67117062,
+      "telemetryUpdate" : "on change",
+      "annotation" : "The bit mask of processing types selected for every container while the override is ENABLED"
+    },
+    {
       "name" : "DataProducts.dpBufferManager.TotalBuffs",
       "type" : {
         "name" : "U32",
@@ -28232,204 +28417,149 @@
       "name" : "OperationalPackets",
       "members" : [
         {
-          "name" : "WasmSeq2",
+          "name" : "Sequencing",
           "id" : 5,
-          "group" : 1,
+          "group" : 2,
           "members" : [
-            "Operational.wasmSeq2.ControllerState",
-            "Operational.wasmSeq2.InterpreterState",
+            "Operational.seqDispatcher.dispatchedCount",
+            "Operational.seqDispatcher.canceledCount",
+            "Operational.wasmSeq1.SequencesSucceeded",
+            "Operational.wasmSeq1.SequencesCancelled",
+            "Operational.wasmSeq1.CommandsDispatched",
             "Operational.wasmSeq2.SequencesSucceeded",
-            "Operational.wasmSeq2.SequencesFailed",
             "Operational.wasmSeq2.SequencesCancelled",
             "Operational.wasmSeq2.CommandsDispatched",
-            "Operational.wasmSeq2.CommandsFailed",
-            "Operational.wasmSeq2.LastTrapReason",
-            "Operational.wasmSeq2.SeqName"
+            "Operational.schedulerSeq.SequencesSucceeded",
+            "Operational.schedulerSeq.SequencesCancelled",
+            "Operational.schedulerSeq.CommandsDispatched"
           ],
-          "annotation" : "Second sequencer of the seqDispatcher pool"
+          "annotation" : "Sequence counts of the dispatcher and the three sequencers"
         },
         {
-          "name" : "Version",
+          "name" : "SensorDetail",
           "id" : 10,
           "group" : 3,
           "members" : [
-            "CdhCore.version.FrameworkVersion",
-            "CdhCore.version.ProjectVersion"
-          ],
-          "annotation" : "Framework and project versions"
-        },
-        {
-          "name" : "Telemetry",
-          "id" : 14,
-          "group" : 2,
-          "members" : [
-            "CdhCore.tlmSend.GroupConfigs",
-            "CdhCore.tlmSend.SectionEnabled"
-          ],
-          "annotation" : "Send configuration of the packetizer itself"
-        },
-        {
-          "name" : "Cdh",
-          "id" : 1,
-          "group" : 1,
-          "members" : [
-            "CdhCore.cmdDisp.CommandsDispatched",
-            "CdhCore.cmdDisp.CommandErrors",
-            "CdhCore.cmdDisp.CommandsDropped",
-            "CdhCore.events.EventsDropped",
-            "CdhCore.health.PingLateWarnings",
-            "Operational.rateGroup_10Hz.RgMaxTime",
-            "Operational.rateGroup_10Hz.RgCycleSlips",
-            "Operational.rateGroup_1Hz.RgMaxTime",
-            "Operational.rateGroup_1Hz.RgCycleSlips",
-            "Operational.rateGroup_0_25Hz.RgMaxTime",
-            "Operational.rateGroup_0_25Hz.RgCycleSlips",
-            "Operational.seqDispatcher.dispatchedCount",
-            "Operational.seqDispatcher.errorCount",
-            "Operational.seqDispatcher.sequencersAvailable",
-            "Operational.seqDispatcher.canceledCount",
-            "FileHandlingCfdp.prmDb.PrmFileLoadRecords",
-            "FileHandlingCfdp.prmDb.PrmFileLoadStatus"
-          ],
-          "annotation" : "Command dispatch, events, health, rate groups and sequence dispatch"
-        },
-        {
-          "name" : "SchedulerSeq",
-          "id" : 6,
-          "group" : 1,
-          "members" : [
-            "Operational.schedulerSeq.ControllerState",
-            "Operational.schedulerSeq.InterpreterState",
-            "Operational.schedulerSeq.SequencesSucceeded",
-            "Operational.schedulerSeq.SequencesFailed",
-            "Operational.schedulerSeq.SequencesCancelled",
-            "Operational.schedulerSeq.CommandsDispatched",
-            "Operational.schedulerSeq.CommandsFailed",
-            "Operational.schedulerSeq.LastTrapReason",
-            "Operational.schedulerSeq.SeqName"
-          ],
-          "annotation" : "Sequencer of the sequence scheduler"
-        },
-        {
-          "name" : "SystemResources",
-          "id" : 9,
-          "group" : 2,
-          "members" : [
-            "Operational.systemResources.MEMORY_TOTAL",
-            "Operational.systemResources.MEMORY_USED",
-            "Operational.systemResources.NON_VOLATILE_TOTAL",
-            "Operational.systemResources.NON_VOLATILE_FREE",
-            "Operational.systemResources.CPU",
-            "Operational.systemResources.CPU_00",
-            "Operational.systemResources.CPU_01",
-            "Operational.systemResources.CPU_02",
-            "Operational.systemResources.CPU_03",
-            "Operational.systemResources.CPU_04",
-            "Operational.systemResources.CPU_05",
-            "Operational.systemResources.CPU_06",
-            "Operational.systemResources.CPU_07",
-            "Operational.systemResources.CPU_08",
-            "Operational.systemResources.CPU_09",
-            "Operational.systemResources.CPU_10",
-            "Operational.systemResources.CPU_11",
-            "Operational.systemResources.CPU_12",
-            "Operational.systemResources.CPU_13",
-            "Operational.systemResources.CPU_14",
-            "Operational.systemResources.CPU_15"
-          ],
-          "annotation" : "CPU, memory and storage of the host"
-        },
-        {
-          "name" : "CustomVersions2",
-          "id" : 13,
-          "group" : 3,
-          "members" : [
-            "CdhCore.version.CustomVersion06",
-            "CdhCore.version.CustomVersion07",
-            "CdhCore.version.CustomVersion08",
-            "CdhCore.version.CustomVersion09",
-            "CdhCore.version.CustomVersion10"
-          ],
-          "annotation" : "Custom versions 6 to 10"
-        },
-        {
-          "name" : "Comm",
-          "id" : 2,
-          "group" : 1,
-          "members" : [
-            "ComCcsds.comQueue.comQueueDepth",
-            "ComCcsds.comQueue.buffQueueDepth",
-            "ComCcsds.comQueue.comIngressDropped",
-            "ComCcsds.comQueue.buffIngressDropped",
-            "ComCcsds.comQueue.comManagedDropped",
-            "ComCcsds.comQueue.buffManagedDropped",
-            "ComCcsds.commsBufferManager.TotalBuffs",
-            "ComCcsds.commsBufferManager.CurrBuffs",
-            "ComCcsds.commsBufferManager.HiBuffs",
-            "ComCcsds.commsBufferManager.NoBuffs",
-            "ComCcsds.commsBufferManager.EmptyBuffs",
-            "FileHandlingCfdp.fileManager.CommandsExecuted",
-            "FileHandlingCfdp.fileManager.Errors"
-          ],
-          "annotation" : "Downlink queue, communication buffers and file management"
-        },
-        {
-          "name" : "CustomVersions1",
-          "id" : 12,
-          "group" : 3,
-          "members" : [
-            "CdhCore.version.CustomVersion01",
-            "CdhCore.version.CustomVersion02",
-            "CdhCore.version.CustomVersion03",
-            "CdhCore.version.CustomVersion04",
-            "CdhCore.version.CustomVersion05"
-          ],
-          "annotation" : "Custom versions 1 to 5"
-        },
-        {
-          "name" : "Sensors",
-          "id" : 7,
-          "group" : 1,
-          "members" : [
-            "Bmp280.bmpManager.Reading",
-            "Bmp280.bmpDriver.SPI_Bytes",
             "MpuImu.imuManager.Reading",
             "NmeaGps.gpsManager.Reading",
             "NmeaGps.driver.BytesSent",
             "NmeaGps.driver.BytesRecv",
-            "NmeaGps.bufferManager.TotalBuffs",
+            "Bmp280.bmpDriver.SPI_Bytes"
+          ],
+          "annotation" : "IMU and GPS readings and driver byte counts"
+        },
+        {
+          "name" : "WasmSeq2Name",
+          "id" : 14,
+          "group" : 3,
+          "members" : [
+            "Operational.wasmSeq2.SeqName"
+          ],
+          "annotation" : "Name of the sequence last run by the second pooled sequencer"
+        },
+        {
+          "name" : "Errors",
+          "id" : 1,
+          "group" : 1,
+          "members" : [
+            "CdhCore.cmdDisp.CommandErrors",
+            "CdhCore.cmdDisp.CommandsDropped",
+            "CdhCore.events.EventsDropped",
+            "CdhCore.health.PingLateWarnings",
+            "Operational.rateGroup_10Hz.RgCycleSlips",
+            "Operational.rateGroup_1Hz.RgCycleSlips",
+            "Operational.rateGroup_0_25Hz.RgCycleSlips",
+            "ComCcsds.comQueue.comIngressDropped",
+            "ComCcsds.comQueue.buffIngressDropped",
+            "ComCcsds.comQueue.comManagedDropped",
+            "ComCcsds.comQueue.buffManagedDropped",
+            "FileHandlingCfdp.fileManager.Errors",
+            "FileHandlingCfdp.prmDb.PrmFileLoadStatus",
+            "DataProducts.dpMgr.NumFailedAllocations",
+            "DataProducts.dpWriter.NumFailedWrites",
+            "DataProducts.dpWriter.NumErrors",
+            "Operational.comLoggerDp.NumBuffersDropped",
+            "Operational.comLoggerDp.NumQueueDrops",
+            "RpiCamera.rpiCameraManager.CaptureFailures",
+            "Operational.seqDispatcher.errorCount",
+            "Operational.seqScheduler.RowsSkipped",
+            "Operational.wasmSeq1.SequencesFailed",
+            "Operational.wasmSeq1.CommandsFailed",
+            "Operational.wasmSeq1.LastTrapReason",
+            "Operational.wasmSeq2.SequencesFailed",
+            "Operational.wasmSeq2.CommandsFailed",
+            "Operational.wasmSeq2.LastTrapReason",
+            "Operational.schedulerSeq.SequencesFailed",
+            "Operational.schedulerSeq.CommandsFailed",
+            "Operational.schedulerSeq.LastTrapReason"
+          ],
+          "annotation" : "Error and drop counts of every service"
+        },
+        {
+          "name" : "SeqScheduler",
+          "id" : 6,
+          "group" : 2,
+          "members" : [
+            "Operational.seqScheduler.NextRow",
+            "Operational.seqScheduler.NextTimeDue",
+            "Operational.seqScheduler.LastExecutedRow",
+            "Operational.seqScheduler.RowsWaiting",
+            "Operational.seqScheduler.RowsPending"
+          ],
+          "annotation" : "Sequence scheduler table position"
+        },
+        {
+          "name" : "Environment",
+          "id" : 9,
+          "group" : 2,
+          "members" : [
+            "Bmp280.bmpManager.Reading"
+          ],
+          "annotation" : "Ambient temperature and pressure; the capture sequence reads this channel on board"
+        },
+        {
+          "name" : "WasmSeq1Name",
+          "id" : 13,
+          "group" : 3,
+          "members" : [
+            "Operational.wasmSeq1.SeqName"
+          ],
+          "annotation" : "Name of the sequence last run by the first pooled sequencer"
+        },
+        {
+          "name" : "Resources",
+          "id" : 2,
+          "group" : 1,
+          "members" : [
+            "ComCcsds.commsBufferManager.CurrBuffs",
+            "ComCcsds.commsBufferManager.HiBuffs",
+            "ComCcsds.commsBufferManager.NoBuffs",
+            "ComCcsds.commsBufferManager.EmptyBuffs",
+            "DataProducts.dpBufferManager.CurrBuffs",
+            "DataProducts.dpBufferManager.HiBuffs",
+            "DataProducts.dpBufferManager.NoBuffs",
+            "DataProducts.dpBufferManager.EmptyBuffs",
+            "DpCompression.dpZLibCompressorBufferManager.CurrBuffs",
+            "DpCompression.dpZLibCompressorBufferManager.HiBuffs",
+            "DpCompression.dpZLibCompressorBufferManager.NoBuffs",
+            "DpCompression.dpZLibCompressorBufferManager.EmptyBuffs",
             "NmeaGps.bufferManager.CurrBuffs",
             "NmeaGps.bufferManager.HiBuffs",
             "NmeaGps.bufferManager.NoBuffs",
             "NmeaGps.bufferManager.EmptyBuffs",
-            "RpiCamera.rpiCameraManager.ImagesCaptured",
-            "RpiCamera.rpiCameraManager.CaptureFailures",
-            "RpiCamera.rpiCameraManager.LastImageSize",
-            "Operational.sensorDataProducer.DpActive"
+            "ComCcsds.comQueue.comQueueDepth",
+            "ComCcsds.comQueue.buffQueueDepth",
+            "DataProducts.dpBufferAccumulator.BA_NumQueuedBuffers",
+            "DataProducts.dpCat.CatalogDps",
+            "Operational.systemResources.MEMORY_USED",
+            "Operational.systemResources.NON_VOLATILE_FREE",
+            "Operational.systemResources.CPU"
           ],
-          "annotation" : "BMP280, IMU, GPS and camera"
-        },
-        {
-          "name" : "Cfdp",
-          "id" : 3,
-          "group" : 1,
-          "members" : [
-            "FileHandlingCfdp.cfdpManager.ChannelTelemetry",
-            "FileHandlingCfdp.cfdpManager.PRM_LOCAL_EID",
-            "FileHandlingCfdp.cfdpManager.PRM_OUTGOING_FILE_CHUNK_SIZE",
-            "FileHandlingCfdp.cfdpManager.PRM_RX_CRC_CALC_BYTES_PER_CYCLE",
-            "FileHandlingCfdp.cfdpManager.PRM_POST_INACTIVITY_SEND_RETRIES",
-            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_CHANNEL",
-            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_DEST_ENTITY_ID",
-            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_CLASS",
-            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_KEEP",
-            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_PRIORITY"
-          ],
-          "annotation" : "CFDP channel counters"
+          "annotation" : "Buffer manager allocations, queue depths, catalog slots, memory, storage and processor load"
         },
         {
           "name" : "LibraryVersions",
-          "id" : 11,
+          "id" : 17,
           "group" : 3,
           "members" : [
             "CdhCore.version.LibraryVersion01",
@@ -28446,73 +28576,150 @@
           "annotation" : "Library versions"
         },
         {
+          "name" : "Configuration",
+          "id" : 12,
+          "group" : 3,
+          "members" : [
+            "ComCcsds.commsBufferManager.TotalBuffs",
+            "DataProducts.dpBufferManager.TotalBuffs",
+            "DpCompression.dpZLibCompressorBufferManager.TotalBuffs",
+            "NmeaGps.bufferManager.TotalBuffs",
+            "Operational.systemResources.MEMORY_TOTAL",
+            "Operational.systemResources.NON_VOLATILE_TOTAL",
+            "FileHandlingCfdp.prmDb.PrmFileLoadRecords",
+            "DataProducts.dpWriter.ProcOverrideState",
+            "DataProducts.dpWriter.ProcOverrideMask",
+            "CdhCore.tlmSend.GroupConfigs",
+            "FileHandlingCfdp.cfdpManager.PRM_LOCAL_EID",
+            "FileHandlingCfdp.cfdpManager.PRM_OUTGOING_FILE_CHUNK_SIZE",
+            "FileHandlingCfdp.cfdpManager.PRM_RX_CRC_CALC_BYTES_PER_CYCLE",
+            "FileHandlingCfdp.cfdpManager.PRM_POST_INACTIVITY_SEND_RETRIES",
+            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_CHANNEL",
+            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_DEST_ENTITY_ID",
+            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_CLASS",
+            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_KEEP",
+            "FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_PRIORITY"
+          ],
+          "annotation" : "Values fixed at start-up: pool sizes, totals, parameter load and the packetizer configuration"
+        },
+        {
+          "name" : "Cfdp",
+          "id" : 7,
+          "group" : 2,
+          "members" : [
+            "FileHandlingCfdp.cfdpManager.ChannelTelemetry",
+            "FileHandlingCfdp.fileManager.CommandsExecuted"
+          ],
+          "annotation" : "CFDP channel counters, with the CFDP error counts, and file management"
+        },
+        {
+          "name" : "RateGroups",
+          "id" : 3,
+          "group" : 1,
+          "members" : [
+            "Operational.rateGroup_10Hz.RgMaxTime",
+            "Operational.rateGroup_1Hz.RgMaxTime",
+            "Operational.rateGroup_0_25Hz.RgMaxTime"
+          ],
+          "annotation" : "Greatest execution time of each rate group"
+        },
+        {
+          "name" : "CustomVersions1",
+          "id" : 18,
+          "group" : 3,
+          "members" : [
+            "CdhCore.version.CustomVersion01",
+            "CdhCore.version.CustomVersion02",
+            "CdhCore.version.CustomVersion03",
+            "CdhCore.version.CustomVersion04",
+            "CdhCore.version.CustomVersion05"
+          ],
+          "annotation" : "Custom versions 1 to 5"
+        },
+        {
+          "name" : "Version",
+          "id" : 16,
+          "group" : 3,
+          "members" : [
+            "CdhCore.version.FrameworkVersion",
+            "CdhCore.version.ProjectVersion"
+          ],
+          "annotation" : "Framework and project versions"
+        },
+        {
+          "name" : "CpuCores",
+          "id" : 11,
+          "group" : 3,
+          "members" : [
+            "Operational.systemResources.CPU_00",
+            "Operational.systemResources.CPU_01",
+            "Operational.systemResources.CPU_02",
+            "Operational.systemResources.CPU_03"
+          ],
+          "annotation" : "Processor load of each core of the Raspberry Pi"
+        },
+        {
           "name" : "DataProducts",
           "id" : 8,
           "group" : 2,
           "members" : [
-            "DataProducts.dpCat.CatalogDps",
             "DataProducts.dpCat.DpsSent",
             "DataProducts.dpMgr.NumSuccessfulAllocations",
-            "DataProducts.dpMgr.NumFailedAllocations",
             "DataProducts.dpMgr.NumDataProducts",
             "DataProducts.dpMgr.NumBytes",
             "DataProducts.dpWriter.NumBuffersReceived",
             "DataProducts.dpWriter.NumBytesWritten",
             "DataProducts.dpWriter.NumSuccessfulWrites",
-            "DataProducts.dpWriter.NumFailedWrites",
-            "DataProducts.dpWriter.NumErrors",
-            "DataProducts.dpBufferManager.TotalBuffs",
-            "DataProducts.dpBufferManager.CurrBuffs",
-            "DataProducts.dpBufferManager.HiBuffs",
-            "DataProducts.dpBufferManager.NoBuffs",
-            "DataProducts.dpBufferManager.EmptyBuffs",
-            "DataProducts.dpBufferAccumulator.BA_NumQueuedBuffers",
-            "DpCompression.dpZLibCompressorBufferManager.TotalBuffs",
-            "DpCompression.dpZLibCompressorBufferManager.CurrBuffs",
-            "DpCompression.dpZLibCompressorBufferManager.HiBuffs",
-            "DpCompression.dpZLibCompressorBufferManager.NoBuffs",
-            "DpCompression.dpZLibCompressorBufferManager.EmptyBuffs",
-            "Operational.comLoggerDp.LoggingEnabled",
             "Operational.comLoggerDp.NumBuffersLogged",
-            "Operational.comLoggerDp.NumBuffersDropped",
-            "Operational.comLoggerDp.NumQueueDrops"
+            "RpiCamera.rpiCameraManager.LastImageSize"
           ],
-          "annotation" : "Data product catalog, manager, writer, compression buffers and com logger"
+          "annotation" : "Data product catalog, manager, writer and com logger throughput"
         },
         {
-          "name" : "WasmSeq1",
+          "name" : "CustomVersions2",
+          "id" : 19,
+          "group" : 3,
+          "members" : [
+            "CdhCore.version.CustomVersion06",
+            "CdhCore.version.CustomVersion07",
+            "CdhCore.version.CustomVersion08",
+            "CdhCore.version.CustomVersion09",
+            "CdhCore.version.CustomVersion10"
+          ],
+          "annotation" : "Custom versions 6 to 10"
+        },
+        {
+          "name" : "Liveness",
           "id" : 4,
           "group" : 1,
           "members" : [
+            "CdhCore.cmdDisp.CommandsDispatched",
+            "Operational.seqDispatcher.sequencersAvailable",
             "Operational.wasmSeq1.ControllerState",
             "Operational.wasmSeq1.InterpreterState",
-            "Operational.wasmSeq1.SequencesSucceeded",
-            "Operational.wasmSeq1.SequencesFailed",
-            "Operational.wasmSeq1.SequencesCancelled",
-            "Operational.wasmSeq1.CommandsDispatched",
-            "Operational.wasmSeq1.CommandsFailed",
-            "Operational.wasmSeq1.LastTrapReason",
-            "Operational.wasmSeq1.SeqName"
+            "Operational.wasmSeq2.ControllerState",
+            "Operational.wasmSeq2.InterpreterState",
+            "Operational.schedulerSeq.ControllerState",
+            "Operational.schedulerSeq.InterpreterState",
+            "Operational.seqScheduler.Enabled",
+            "Operational.seqScheduler.TableLoaded",
+            "Operational.seqScheduler.RunningRow",
+            "Operational.seqScheduler.RowsExecuted",
+            "RpiCamera.rpiCameraManager.ImagesCaptured",
+            "Operational.comLoggerDp.LoggingEnabled",
+            "Operational.sensorDataProducer.DpActive",
+            "CdhCore.tlmSend.SectionEnabled"
           ],
-          "annotation" : "First sequencer of the seqDispatcher pool"
+          "annotation" : "Evidence that commanding, sequencing, the scheduler and the camera are alive"
         },
         {
-          "name" : "SeqScheduler",
+          "name" : "SchedulerSeqName",
           "id" : 15,
-          "group" : 1,
+          "group" : 3,
           "members" : [
-            "Operational.seqScheduler.NextRow",
-            "Operational.seqScheduler.NextTimeDue",
-            "Operational.seqScheduler.TableLoaded",
-            "Operational.seqScheduler.Enabled",
-            "Operational.seqScheduler.LastExecutedRow",
-            "Operational.seqScheduler.RunningRow",
-            "Operational.seqScheduler.RowsWaiting",
-            "Operational.seqScheduler.RowsPending",
-            "Operational.seqScheduler.RowsExecuted",
-            "Operational.seqScheduler.RowsSkipped"
+            "Operational.schedulerSeq.SeqName"
           ],
-          "annotation" : "Sequence scheduler"
+          "annotation" : "Name of the sequence last run by the scheduler's sequencer"
         }
       ],
       "omitted" : [
@@ -28538,7 +28745,19 @@
         "CdhCore.version.CustomVersion30",
         "CdhCore.version.CustomVersion31",
         "CdhCore.version.CustomVersion32",
-        "FileHandlingCfdp.cfdpManager.PRM_CHANNEL_CONFIG"
+        "FileHandlingCfdp.cfdpManager.PRM_CHANNEL_CONFIG",
+        "Operational.systemResources.CPU_04",
+        "Operational.systemResources.CPU_05",
+        "Operational.systemResources.CPU_06",
+        "Operational.systemResources.CPU_07",
+        "Operational.systemResources.CPU_08",
+        "Operational.systemResources.CPU_09",
+        "Operational.systemResources.CPU_10",
+        "Operational.systemResources.CPU_11",
+        "Operational.systemResources.CPU_12",
+        "Operational.systemResources.CPU_13",
+        "Operational.systemResources.CPU_14",
+        "Operational.systemResources.CPU_15"
       ]
     }
   ]

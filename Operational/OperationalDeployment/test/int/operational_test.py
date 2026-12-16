@@ -16,7 +16,9 @@ SCHEDULER_ROW = 31
 # Time base of the deployment's time source (Svc.PosixTime)
 TIME_BASE = "TB_WORKSTATION_TIME"
 # Packet Version of Top/OperationalPackets.fppi
-VERSION_PACKET_ID = 10
+VERSION_PACKET_ID = 16
+# Packet SensorDetail
+SENSOR_DETAIL_PACKET_ID = 10
 hardware = pytest.mark.skipif(not HARDWARE, reason="OPERATIONAL_HARDWARE is not 1")
 
 
@@ -39,7 +41,7 @@ def test_telemetry(fprime_test_api):
 
 
 def test_com_logger_dp(fprime_test_api):
-    """ComLoggerDp records the downlinked packets into data products that DpWriter stores"""
+    """ComLoggerDp records the events and the recorded telemetry into data products that DpWriter stores"""
     fprime_test_api.clear_histories()
     command(fprime_test_api, "Operational.comLoggerDp.StartComDp", [5, 10])
     fprime_test_api.assert_event("Operational.comLoggerDp.ComDpStarted", timeout=TIMEOUT_S)
@@ -73,12 +75,16 @@ def test_catalog(fprime_test_api):
 
 
 def test_telemetry_packets(fprime_test_api):
-    """TlmPacketizer downlinks channels of every packet group"""
+    """TlmPacketizer downlinks groups 1 and 2 on change and group 3 on command only"""
     fprime_test_api.clear_histories()
-    # Group 1 (housekeeping) and 2 (resources and data products) change continuously
-    for channel in ("CdhCore.cmdDisp.CommandsDispatched", "Operational.systemResources.MEMORY_USED"):
-        fprime_test_api.assert_telemetry(channel, timeout=TIMEOUT_S)
-    # Group 3 (versions) is written once at start-up, before the link is up: send packet Version again
+    # Group 1 (health): memory use changes continuously
+    fprime_test_api.assert_telemetry("Operational.systemResources.MEMORY_USED", timeout=TIMEOUT_S)
+    # Group 2 (operations): the command count of fileManager changes with a command
+    command(fprime_test_api, "FileHandlingCfdp.fileManager.FileSize", ["PrmDb.dat"])
+    fprime_test_api.assert_telemetry("FileHandlingCfdp.fileManager.CommandsExecuted", timeout=TIMEOUT_S)
+    # Group 3 (diagnostics) is not sent: its sensor readings change continuously on hardware
+    fprime_test_api.assert_telemetry_count(0, "CdhCore.version.FrameworkVersion")
+    fprime_test_api.assert_telemetry_count(0, "MpuImu.imuManager.Reading")
     command(fprime_test_api, "CdhCore.tlmSend.SEND_PKT", [VERSION_PACKET_ID, "REALTIME"])
     fprime_test_api.assert_telemetry("CdhCore.version.FrameworkVersion", timeout=TIMEOUT_S)
 
@@ -105,6 +111,9 @@ def test_sequence_dispatch(fprime_test_api):
     if HARDWARE:
         fprime_test_api.assert_event("RpiCamera.rpiCameraManager.ImageCaptured", timeout=3 * TIMEOUT_S)
         fprime_test_api.assert_event("Operational.wasmSeq1.SequenceSucceeded", timeout=TIMEOUT_S)
+    else:
+        # The sequence has ended before the next test dispatches to wasmSeq1
+        fprime_test_api.assert_event("Operational.wasmSeq1.SequencePanic", timeout=TIMEOUT_S)
 
 
 def test_sequence_dispatch_concurrent(fprime_test_api):
@@ -153,6 +162,8 @@ def test_sensors(fprime_test_api):
     fprime_test_api.clear_histories()
     bmp = fprime_test_api.assert_telemetry("Bmp280.bmpManager.Reading", timeout=TIMEOUT_S).get_val()
     assert 80000 < bmp["pressure"] < 110000 and -20 < bmp["temperature"] < 60
+    # The IMU and GPS readings are diagnostics (group 3), sent on command
+    command(fprime_test_api, "CdhCore.tlmSend.SEND_PKT", [SENSOR_DETAIL_PACKET_ID, "REALTIME"])
     imu = fprime_test_api.assert_telemetry("MpuImu.imuManager.Reading", timeout=TIMEOUT_S).get_val()
     gravity = sum(imu["acceleration"][axis] ** 2 for axis in "xyz") ** 0.5
     assert 0.7 < gravity < 1.3

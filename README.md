@@ -11,7 +11,7 @@ be run for long periods against a ground system and exercises:
 | Camera, IMU, barometer, GPS | `RpiCamera`, `MpuImu`, `Bmp280` and `NmeaGps` subtopologies of [fprime-sensors](https://github.com/fprime-community/fprime-sensors) (`lib/fprime-sensors`) |
 | Data products | `DataProducts.Subtopology`; producers are the camera, `Operational.sensorDataProducer` ([SDD](Operational/Components/SensorDataProducer/docs/sdd.md)) and `Operational.comLoggerDp` |
 | Data product compression | `DpCompression.Subtopology` (zlib deflate), requested by the containers of `Operational.sensorDataProducer` |
-| Recording of downlinked packets | `Svc.ComLoggerDp` (`Operational.comLoggerDp`), fed by splitters on the event and telemetry packets |
+| Recording of packets | `Svc.ComLoggerDp` (`Operational.comLoggerDp`), fed by a splitter on the event packets and by the recorded section of `CdhCore.tlmSend` |
 | File transfer | `FileHandlingCfdp.Subtopology` (CFDP class 1 and 2); `DpCatalog` downlinks products through it |
 | Communication | `Drv.TcpClient` + `Svc.ComStub` + `ComCcsds.FramingSubtopology` (CCSDS TM frames down, TC frames up) |
 | Link | [fprime-link-emulator](https://github.com/lestarch-autobot/fprime-link-emulator) between the deployment and the ground: a lunar link profile on hardware, full width and lossless for the native run |
@@ -163,10 +163,21 @@ delete products after their downlink, from the ground or from a sequence.
 
 ### Telemetry
 
-Channels are downlinked in the packets of `OperationalPackets.fppi`: group 1 housekeeping, group 2 resources
-and data products, group 3 versions. The packetizer starts at level 3, so every group is sent; a packet is
-sent when one of its channels has changed. The version packets are written once at start-up, before the link
-is up: `CdhCore.tlmSend.SEND_PKT` sends one again. The CFDP parameter channel `PRM_CHANNEL_CONFIG` (1648
+Channels are sent in the packets of `OperationalPackets.fppi`, in three groups. `CdhCore.tlmSend` has two
+sections: realtime goes to the downlink queue, recorded goes to `comLoggerDp`. The rates at start-up are the
+constant `TELEMETRY_SECTION_DEFAULTS` of
+[`TlmPacketizerCfg.fpp`](Operational/project/config/TlmPacketizerCfg.fpp), which is also the default of
+parameter `SECTION_CONFIGS`; the packetizer runs at 1 Hz.
+
+| Group | Content | Realtime | Recorded |
+| --- | --- | --- | --- |
+| 1 health | Error counts, buffer and queue allocations, rate group times, liveness | On change, and every 60 s without a change | On change, 10 s apart or more, and every 60 s without a change |
+| 2 operations | Sequencing, scheduler, CFDP, data products, BMP280 | On change | On change, 20 s apart or more |
+| 3 diagnostics | Versions, configuration, sequence names, IMU and GPS readings, CPU cores | Not sent | Not sent |
+
+Diagnostics are sent on command: `CdhCore.tlmSend.SEND_PKT` sends one packet once,
+`CONFIGURE_GROUP_SEND` enables the group in one section, and `SET_LEVEL 3` enables it in both.
+The CFDP parameter channel `PRM_CHANNEL_CONFIG` (1648
 bytes) does not fit a packet and is omitted.
 
 ### Ground: F´ GDS

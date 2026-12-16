@@ -25,7 +25,7 @@ module Operational {
     wasmSeq2
   }
 
-  @ Outputs of the event and telemetry splitters
+  @ Outputs of the event splitter
   enum Ports_ComSplitter {
     downlink
     comLoggerDp
@@ -65,7 +65,6 @@ module Operational {
     instance seqScheduler
     instance comLoggerDp
     instance eventSplitter
-    instance tlmSplitter
     instance sensorDataProducer
 
   # ----------------------------------------------------------------------
@@ -85,11 +84,11 @@ module Operational {
   # ----------------------------------------------------------------------
 
     connections ComCcsds_CdhCore {
-      # Core events and telemetry to the communication queue and to ComLoggerDp
+      # Core events to the communication queue and to ComLoggerDp
       CdhCore.events.PktSend -> eventSplitter.comIn
       eventSplitter.comOut[Ports_ComSplitter.downlink] -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.EVENTS]
-      CdhCore.tlmSend.PktSend -> tlmSplitter.comIn
-      tlmSplitter.comOut[Ports_ComSplitter.downlink] -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.TELEMETRY]
+      # Realtime section of the telemetry packets to the communication queue
+      CdhCore.tlmSend.PktSend[Svc.TelemetrySection.REALTIME] -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.TELEMETRY]
 
       # Router to Command Dispatcher
       ComCcsds.fprimeRouter.commandOut -> CdhCore.cmdDisp.seqCmdBuff
@@ -98,7 +97,8 @@ module Operational {
 
     connections ComLogger {
       eventSplitter.comOut[Ports_ComSplitter.comLoggerDp] -> comLoggerDp.comIn
-      tlmSplitter.comOut[Ports_ComSplitter.comLoggerDp] -> comLoggerDp.comIn
+      # Recorded section of the telemetry packets
+      CdhCore.tlmSend.PktSend[Svc.TelemetrySection.RECORDED] -> comLoggerDp.comIn
     }
 
     connections ComCcsds_FileHandlingCfdp {

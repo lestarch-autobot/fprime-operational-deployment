@@ -8,7 +8,7 @@ module CdhCore {
         cpu CdhCoreConfig.CpuAffinities.tlmSend \
     {
         phase Fpp.ToCpp.Phases.configComponents """
-        // Start level: the greatest packet group, so every packet is sent
+        // The groups that are sent at start-up are set by TELEMETRY_SECTION_DEFAULTS (TlmPacketizerCfg.fpp)
         CdhCore::tlmSend.setPacketList(
             Operational::OperationalDeployment_OperationalPacketsTlmPackets::packetList,
             Operational::OperationalDeployment_OperationalPacketsTlmPackets::omittedChannels,

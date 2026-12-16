@@ -102,7 +102,7 @@ module Operational {
     """
   }
 
-  @ Records the event and telemetry packets sent to the ground as data products
+  @ Records the event packets and the recorded section of the telemetry packets as data products
   instance comLoggerDp: Svc.ComLoggerDp base id 0x10006000 \
     queue size 100 \
     stack size Default.STACK_SIZE \
@@ -133,9 +133,6 @@ module Operational {
 
   @ Event packets to the downlink queue and to comLoggerDp
   instance eventSplitter: Svc.ComSplitter base id 0x10016000
-
-  @ Telemetry packets to the downlink queue and to comLoggerDp
-  instance tlmSplitter: Svc.ComSplitter base id 0x10017000
 
   @ Stores BMP280 and IMU samples as data products
   instance sensorDataProducer: Components.SensorDataProducer base id 0x10018000

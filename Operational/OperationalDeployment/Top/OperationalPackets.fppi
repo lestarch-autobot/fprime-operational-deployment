@@ -1,50 +1,191 @@
 # Telemetry packets of Svc.TlmPacketizer (CdhCore.tlmSend). Every telemetry channel of the topology is
 # either a member of a packet or listed under omit. A packet, with its 11 byte header, must fit in a com
-# buffer (FW_COM_BUFFER_MAX_SIZE, 512 bytes). Groups: 1 housekeeping, 2 resources and data products,
-# 3 versions.
+# buffer (FW_COM_BUFFER_MAX_SIZE, 512 bytes).
+#
+# Groups, by what the ground must see to judge the health of the system:
+#   1 health:      error counts, resource allocations, rate group times and liveness
+#   2 operations:  sequencing, file transfer, data product and sensor status; throttled
+#   3 diagnostics: versions, configuration and raw detail; not sent until commanded
+# The rates of each group, realtime and recorded, are in Operational/project/config/TlmPacketizerCfg.fpp.
 telemetry packets OperationalPackets {
 
-  @ Command dispatch, events, health, rate groups and sequence dispatch
-  packet Cdh id 1 group 1 {
-    CdhCore.cmdDisp.CommandsDispatched
+  # --------------------------------------------------------------------
+  # Group 1: health
+  # --------------------------------------------------------------------
+
+  @ Error and drop counts of every service
+  packet Errors id 1 group 1 {
     CdhCore.cmdDisp.CommandErrors
     CdhCore.cmdDisp.CommandsDropped
     CdhCore.events.EventsDropped
     CdhCore.$health.PingLateWarnings
-    Operational.rateGroup_10Hz.RgMaxTime
     Operational.rateGroup_10Hz.RgCycleSlips
-    Operational.rateGroup_1Hz.RgMaxTime
     Operational.rateGroup_1Hz.RgCycleSlips
-    Operational.rateGroup_0_25Hz.RgMaxTime
     Operational.rateGroup_0_25Hz.RgCycleSlips
-    Operational.seqDispatcher.dispatchedCount
-    Operational.seqDispatcher.errorCount
-    Operational.seqDispatcher.sequencersAvailable
-    Operational.seqDispatcher.canceledCount
-    FileHandlingCfdp.prmDb.PrmFileLoadRecords
-    FileHandlingCfdp.prmDb.PrmFileLoadStatus
-  }
-
-  @ Downlink queue, communication buffers and file management
-  packet Comm id 2 group 1 {
-    ComCcsds.comQueue.comQueueDepth
-    ComCcsds.comQueue.buffQueueDepth
     ComCcsds.comQueue.comIngressDropped
     ComCcsds.comQueue.buffIngressDropped
     ComCcsds.comQueue.comManagedDropped
     ComCcsds.comQueue.buffManagedDropped
-    ComCcsds.commsBufferManager.TotalBuffs
+    FileHandlingCfdp.fileManager.Errors
+    FileHandlingCfdp.prmDb.PrmFileLoadStatus
+    DataProducts.dpMgr.NumFailedAllocations
+    DataProducts.dpWriter.NumFailedWrites
+    DataProducts.dpWriter.NumErrors
+    Operational.comLoggerDp.NumBuffersDropped
+    Operational.comLoggerDp.NumQueueDrops
+    RpiCamera.rpiCameraManager.CaptureFailures
+    Operational.seqDispatcher.errorCount
+    Operational.seqScheduler.RowsSkipped
+    Operational.wasmSeq1.SequencesFailed
+    Operational.wasmSeq1.CommandsFailed
+    Operational.wasmSeq1.LastTrapReason
+    Operational.wasmSeq2.SequencesFailed
+    Operational.wasmSeq2.CommandsFailed
+    Operational.wasmSeq2.LastTrapReason
+    Operational.schedulerSeq.SequencesFailed
+    Operational.schedulerSeq.CommandsFailed
+    Operational.schedulerSeq.LastTrapReason
+  }
+
+  @ Buffer manager allocations, queue depths, catalog slots, memory, storage and processor load
+  packet Resources id 2 group 1 {
     ComCcsds.commsBufferManager.CurrBuffs
     ComCcsds.commsBufferManager.HiBuffs
     ComCcsds.commsBufferManager.NoBuffs
     ComCcsds.commsBufferManager.EmptyBuffs
-    FileHandlingCfdp.fileManager.CommandsExecuted
-    FileHandlingCfdp.fileManager.Errors
+    DataProducts.dpBufferManager.CurrBuffs
+    DataProducts.dpBufferManager.HiBuffs
+    DataProducts.dpBufferManager.NoBuffs
+    DataProducts.dpBufferManager.EmptyBuffs
+    DpCompression.dpZLibCompressorBufferManager.CurrBuffs
+    DpCompression.dpZLibCompressorBufferManager.HiBuffs
+    DpCompression.dpZLibCompressorBufferManager.NoBuffs
+    DpCompression.dpZLibCompressorBufferManager.EmptyBuffs
+    NmeaGps.bufferManager.CurrBuffs
+    NmeaGps.bufferManager.HiBuffs
+    NmeaGps.bufferManager.NoBuffs
+    NmeaGps.bufferManager.EmptyBuffs
+    ComCcsds.comQueue.comQueueDepth
+    ComCcsds.comQueue.buffQueueDepth
+    DataProducts.dpBufferAccumulator.BA_NumQueuedBuffers
+    DataProducts.dpCat.CatalogDps
+    Operational.systemResources.MEMORY_USED
+    Operational.systemResources.NON_VOLATILE_FREE
+    Operational.systemResources.CPU
   }
 
-  @ CFDP channel counters
-  packet Cfdp id 3 group 1 {
+  @ Greatest execution time of each rate group
+  packet RateGroups id 3 group 1 {
+    Operational.rateGroup_10Hz.RgMaxTime
+    Operational.rateGroup_1Hz.RgMaxTime
+    Operational.rateGroup_0_25Hz.RgMaxTime
+  }
+
+  @ Evidence that commanding, sequencing, the scheduler and the camera are alive
+  packet Liveness id 4 group 1 {
+    CdhCore.cmdDisp.CommandsDispatched
+    Operational.seqDispatcher.sequencersAvailable
+    Operational.wasmSeq1.ControllerState
+    Operational.wasmSeq1.InterpreterState
+    Operational.wasmSeq2.ControllerState
+    Operational.wasmSeq2.InterpreterState
+    Operational.schedulerSeq.ControllerState
+    Operational.schedulerSeq.InterpreterState
+    Operational.seqScheduler.Enabled
+    Operational.seqScheduler.TableLoaded
+    Operational.seqScheduler.RunningRow
+    Operational.seqScheduler.RowsExecuted
+    RpiCamera.rpiCameraManager.ImagesCaptured
+    Operational.comLoggerDp.LoggingEnabled
+    Operational.sensorDataProducer.DpActive
+    CdhCore.tlmSend.SectionEnabled
+  }
+
+  # --------------------------------------------------------------------
+  # Group 2: operations
+  # --------------------------------------------------------------------
+
+  @ Sequence counts of the dispatcher and the three sequencers
+  packet Sequencing id 5 group 2 {
+    Operational.seqDispatcher.dispatchedCount
+    Operational.seqDispatcher.canceledCount
+    Operational.wasmSeq1.SequencesSucceeded
+    Operational.wasmSeq1.SequencesCancelled
+    Operational.wasmSeq1.CommandsDispatched
+    Operational.wasmSeq2.SequencesSucceeded
+    Operational.wasmSeq2.SequencesCancelled
+    Operational.wasmSeq2.CommandsDispatched
+    Operational.schedulerSeq.SequencesSucceeded
+    Operational.schedulerSeq.SequencesCancelled
+    Operational.schedulerSeq.CommandsDispatched
+  }
+
+  @ Sequence scheduler table position
+  packet SeqScheduler id 6 group 2 {
+    Operational.seqScheduler.NextRow
+    Operational.seqScheduler.NextTimeDue
+    Operational.seqScheduler.LastExecutedRow
+    Operational.seqScheduler.RowsWaiting
+    Operational.seqScheduler.RowsPending
+  }
+
+  @ CFDP channel counters, with the CFDP error counts, and file management
+  packet Cfdp id 7 group 2 {
     FileHandlingCfdp.cfdpManager.ChannelTelemetry
+    FileHandlingCfdp.fileManager.CommandsExecuted
+  }
+
+  @ Data product catalog, manager, writer and com logger throughput
+  packet DataProducts id 8 group 2 {
+    DataProducts.dpCat.DpsSent
+    DataProducts.dpMgr.NumSuccessfulAllocations
+    DataProducts.dpMgr.NumDataProducts
+    DataProducts.dpMgr.NumBytes
+    DataProducts.dpWriter.NumBuffersReceived
+    DataProducts.dpWriter.NumBytesWritten
+    DataProducts.dpWriter.NumSuccessfulWrites
+    Operational.comLoggerDp.NumBuffersLogged
+    RpiCamera.rpiCameraManager.LastImageSize
+  }
+
+  @ Ambient temperature and pressure; the capture sequence reads this channel on board
+  packet Environment id 9 group 2 {
+    Bmp280.bmpManager.Reading
+  }
+
+  # --------------------------------------------------------------------
+  # Group 3: diagnostics
+  # --------------------------------------------------------------------
+
+  @ IMU and GPS readings and driver byte counts
+  packet SensorDetail id 10 group 3 {
+    MpuImu.imuManager.Reading
+    NmeaGps.gpsManager.Reading
+    NmeaGps.driver.BytesSent
+    NmeaGps.driver.BytesRecv
+    Bmp280.bmpDriver.SPI_Bytes
+  }
+
+  @ Processor load of each core of the Raspberry Pi
+  packet CpuCores id 11 group 3 {
+    Operational.systemResources.CPU_00
+    Operational.systemResources.CPU_01
+    Operational.systemResources.CPU_02
+    Operational.systemResources.CPU_03
+  }
+
+  @ Values fixed at start-up: pool sizes, totals, parameter load and the packetizer configuration
+  packet Configuration id 12 group 3 {
+    ComCcsds.commsBufferManager.TotalBuffs
+    DataProducts.dpBufferManager.TotalBuffs
+    DpCompression.dpZLibCompressorBufferManager.TotalBuffs
+    NmeaGps.bufferManager.TotalBuffs
+    Operational.systemResources.MEMORY_TOTAL
+    Operational.systemResources.NON_VOLATILE_TOTAL
+    FileHandlingCfdp.prmDb.PrmFileLoadRecords
+    DataProducts.dpWriter.ProcOverrideState
+    DataProducts.dpWriter.ProcOverrideMask
+    CdhCore.tlmSend.GroupConfigs
     FileHandlingCfdp.cfdpManager.PRM_LOCAL_EID
     FileHandlingCfdp.cfdpManager.PRM_OUTGOING_FILE_CHUNK_SIZE
     FileHandlingCfdp.cfdpManager.PRM_RX_CRC_CALC_BYTES_PER_CYCLE
@@ -56,143 +197,29 @@ telemetry packets OperationalPackets {
     FileHandlingCfdp.cfdpManager.PRM_FILE_IN_DEFAULT_PRIORITY
   }
 
-  @ First sequencer of the seqDispatcher pool
-  packet WasmSeq1 id 4 group 1 {
-    Operational.wasmSeq1.ControllerState
-    Operational.wasmSeq1.InterpreterState
-    Operational.wasmSeq1.SequencesSucceeded
-    Operational.wasmSeq1.SequencesFailed
-    Operational.wasmSeq1.SequencesCancelled
-    Operational.wasmSeq1.CommandsDispatched
-    Operational.wasmSeq1.CommandsFailed
-    Operational.wasmSeq1.LastTrapReason
+  @ Name of the sequence last run by the first pooled sequencer
+  packet WasmSeq1Name id 13 group 3 {
     Operational.wasmSeq1.SeqName
   }
 
-  @ Second sequencer of the seqDispatcher pool
-  packet WasmSeq2 id 5 group 1 {
-    Operational.wasmSeq2.ControllerState
-    Operational.wasmSeq2.InterpreterState
-    Operational.wasmSeq2.SequencesSucceeded
-    Operational.wasmSeq2.SequencesFailed
-    Operational.wasmSeq2.SequencesCancelled
-    Operational.wasmSeq2.CommandsDispatched
-    Operational.wasmSeq2.CommandsFailed
-    Operational.wasmSeq2.LastTrapReason
+  @ Name of the sequence last run by the second pooled sequencer
+  packet WasmSeq2Name id 14 group 3 {
     Operational.wasmSeq2.SeqName
   }
 
-  @ Sequencer of the sequence scheduler
-  packet SchedulerSeq id 6 group 1 {
-    Operational.schedulerSeq.ControllerState
-    Operational.schedulerSeq.InterpreterState
-    Operational.schedulerSeq.SequencesSucceeded
-    Operational.schedulerSeq.SequencesFailed
-    Operational.schedulerSeq.SequencesCancelled
-    Operational.schedulerSeq.CommandsDispatched
-    Operational.schedulerSeq.CommandsFailed
-    Operational.schedulerSeq.LastTrapReason
+  @ Name of the sequence last run by the scheduler's sequencer
+  packet SchedulerSeqName id 15 group 3 {
     Operational.schedulerSeq.SeqName
   }
 
-  @ Sequence scheduler
-  packet SeqScheduler id 15 group 1 {
-    Operational.seqScheduler.NextRow
-    Operational.seqScheduler.NextTimeDue
-    Operational.seqScheduler.TableLoaded
-    Operational.seqScheduler.Enabled
-    Operational.seqScheduler.LastExecutedRow
-    Operational.seqScheduler.RunningRow
-    Operational.seqScheduler.RowsWaiting
-    Operational.seqScheduler.RowsPending
-    Operational.seqScheduler.RowsExecuted
-    Operational.seqScheduler.RowsSkipped
-  }
-
-  @ BMP280, IMU, GPS and camera
-  packet Sensors id 7 group 1 {
-    Bmp280.bmpManager.Reading
-    Bmp280.bmpDriver.SPI_Bytes
-    MpuImu.imuManager.Reading
-    NmeaGps.gpsManager.Reading
-    NmeaGps.driver.BytesSent
-    NmeaGps.driver.BytesRecv
-    NmeaGps.bufferManager.TotalBuffs
-    NmeaGps.bufferManager.CurrBuffs
-    NmeaGps.bufferManager.HiBuffs
-    NmeaGps.bufferManager.NoBuffs
-    NmeaGps.bufferManager.EmptyBuffs
-    RpiCamera.rpiCameraManager.ImagesCaptured
-    RpiCamera.rpiCameraManager.CaptureFailures
-    RpiCamera.rpiCameraManager.LastImageSize
-    Operational.sensorDataProducer.DpActive
-  }
-
-  @ Data product catalog, manager, writer, compression buffers and com logger
-  packet DataProducts id 8 group 2 {
-    DataProducts.dpCat.CatalogDps
-    DataProducts.dpCat.DpsSent
-    DataProducts.dpMgr.NumSuccessfulAllocations
-    DataProducts.dpMgr.NumFailedAllocations
-    DataProducts.dpMgr.NumDataProducts
-    DataProducts.dpMgr.NumBytes
-    DataProducts.dpWriter.NumBuffersReceived
-    DataProducts.dpWriter.NumBytesWritten
-    DataProducts.dpWriter.NumSuccessfulWrites
-    DataProducts.dpWriter.NumFailedWrites
-    DataProducts.dpWriter.NumErrors
-    DataProducts.dpWriter.ProcOverrideState
-    DataProducts.dpWriter.ProcOverrideMask
-    DataProducts.dpBufferManager.TotalBuffs
-    DataProducts.dpBufferManager.CurrBuffs
-    DataProducts.dpBufferManager.HiBuffs
-    DataProducts.dpBufferManager.NoBuffs
-    DataProducts.dpBufferManager.EmptyBuffs
-    DataProducts.dpBufferAccumulator.BA_NumQueuedBuffers
-    DpCompression.dpZLibCompressorBufferManager.TotalBuffs
-    DpCompression.dpZLibCompressorBufferManager.CurrBuffs
-    DpCompression.dpZLibCompressorBufferManager.HiBuffs
-    DpCompression.dpZLibCompressorBufferManager.NoBuffs
-    DpCompression.dpZLibCompressorBufferManager.EmptyBuffs
-    Operational.comLoggerDp.LoggingEnabled
-    Operational.comLoggerDp.NumBuffersLogged
-    Operational.comLoggerDp.NumBuffersDropped
-    Operational.comLoggerDp.NumQueueDrops
-  }
-
-  @ CPU, memory and storage of the host
-  packet SystemResources id 9 group 2 {
-    Operational.systemResources.MEMORY_TOTAL
-    Operational.systemResources.MEMORY_USED
-    Operational.systemResources.NON_VOLATILE_TOTAL
-    Operational.systemResources.NON_VOLATILE_FREE
-    Operational.systemResources.CPU
-    Operational.systemResources.CPU_00
-    Operational.systemResources.CPU_01
-    Operational.systemResources.CPU_02
-    Operational.systemResources.CPU_03
-    Operational.systemResources.CPU_04
-    Operational.systemResources.CPU_05
-    Operational.systemResources.CPU_06
-    Operational.systemResources.CPU_07
-    Operational.systemResources.CPU_08
-    Operational.systemResources.CPU_09
-    Operational.systemResources.CPU_10
-    Operational.systemResources.CPU_11
-    Operational.systemResources.CPU_12
-    Operational.systemResources.CPU_13
-    Operational.systemResources.CPU_14
-    Operational.systemResources.CPU_15
-  }
-
   @ Framework and project versions
-  packet Version id 10 group 3 {
+  packet Version id 16 group 3 {
     CdhCore.version.FrameworkVersion
     CdhCore.version.ProjectVersion
   }
 
   @ Library versions
-  packet LibraryVersions id 11 group 3 {
+  packet LibraryVersions id 17 group 3 {
     CdhCore.version.LibraryVersion01
     CdhCore.version.LibraryVersion02
     CdhCore.version.LibraryVersion03
@@ -206,7 +233,7 @@ telemetry packets OperationalPackets {
   }
 
   @ Custom versions 1 to 5
-  packet CustomVersions1 id 12 group 3 {
+  packet CustomVersions1 id 18 group 3 {
     CdhCore.version.CustomVersion01
     CdhCore.version.CustomVersion02
     CdhCore.version.CustomVersion03
@@ -215,18 +242,12 @@ telemetry packets OperationalPackets {
   }
 
   @ Custom versions 6 to 10
-  packet CustomVersions2 id 13 group 3 {
+  packet CustomVersions2 id 19 group 3 {
     CdhCore.version.CustomVersion06
     CdhCore.version.CustomVersion07
     CdhCore.version.CustomVersion08
     CdhCore.version.CustomVersion09
     CdhCore.version.CustomVersion10
-  }
-
-  @ Send configuration of the packetizer itself
-  packet Telemetry id 14 group 2 {
-    CdhCore.tlmSend.GroupConfigs
-    CdhCore.tlmSend.SectionEnabled
   }
 
 } omit {
@@ -255,4 +276,17 @@ telemetry packets OperationalPackets {
   CdhCore.version.CustomVersion32
   # 1648 bytes: larger than a com buffer. The values are those of PrmDb.json.
   FileHandlingCfdp.cfdpManager.PRM_CHANNEL_CONFIG
+  # The Raspberry Pi has four cores
+  Operational.systemResources.CPU_04
+  Operational.systemResources.CPU_05
+  Operational.systemResources.CPU_06
+  Operational.systemResources.CPU_07
+  Operational.systemResources.CPU_08
+  Operational.systemResources.CPU_09
+  Operational.systemResources.CPU_10
+  Operational.systemResources.CPU_11
+  Operational.systemResources.CPU_12
+  Operational.systemResources.CPU_13
+  Operational.systemResources.CPU_14
+  Operational.systemResources.CPU_15
 }
