@@ -57,8 +57,9 @@ module Svc {
     @ Group without packets: on change, with no thresholds
     constant DEFAULT_GROUP_CONFIG = { sendState = TlmSendState.INHERIT_FROM_PARENT, rates = { rateLogic = RateLogic.ON_CHANGE_MIN, min = 0, max = 0 } }
 
-    @ Diagnostics (group 3) are sent in neither section until commanded (SET_LEVEL 3, CONFIGURE_GROUP_SEND or SEND_PKT)
-    constant DIAGNOSTICS_GROUP_CONFIG = { sendState = TlmSendState.SEND_NEVER, rates = { rateLogic = RateLogic.ON_CHANGE_MIN, min = 3600, max = 0 } }
+    @ Diagnostics (group 3) are sent in neither section until commanded (SET_LEVEL 3, CONFIGURE_GROUP_SEND or SEND_PKT).
+    @ Once the group is enabled, a packet is sent when written, 10 s apart or more.
+    constant DIAGNOSTICS_GROUP_CONFIG = { sendState = TlmSendState.SEND_NEVER, rates = { rateLogic = RateLogic.ON_CHANGE_MIN, min = 10, max = 0 } }
 
     @ Configuration of every section and group at start-up, and the default value of the SECTION_CONFIGS parameter.
     @ min and max are counts of the 1 Hz Run port, so seconds. The groups are those of OperationalPackets.fppi.

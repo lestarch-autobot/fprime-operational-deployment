@@ -82,7 +82,8 @@ def test_telemetry_packets(fprime_test_api):
     # Group 2 (operations): the command count of fileManager changes with a command
     command(fprime_test_api, "FileHandlingCfdp.fileManager.FileSize", ["PrmDb.dat"])
     fprime_test_api.assert_telemetry("FileHandlingCfdp.fileManager.CommandsExecuted", timeout=TIMEOUT_S)
-    # Group 3 (diagnostics) is not sent: its sensor readings change continuously on hardware
+    # Group 3 (diagnostics) is not sent: the CPU core loads are written every second
+    fprime_test_api.assert_telemetry_count(0, "Operational.systemResources.CPU_00")
     fprime_test_api.assert_telemetry_count(0, "CdhCore.version.FrameworkVersion")
     fprime_test_api.assert_telemetry_count(0, "MpuImu.imuManager.Reading")
     command(fprime_test_api, "CdhCore.tlmSend.SEND_PKT", [VERSION_PACKET_ID, "REALTIME"])

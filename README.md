@@ -167,7 +167,10 @@ Channels are sent in the packets of `OperationalPackets.fppi`, in three groups. 
 sections: realtime goes to the downlink queue, recorded goes to `comLoggerDp`. The rates at start-up are the
 constant `TELEMETRY_SECTION_DEFAULTS` of
 [`TlmPacketizerCfg.fpp`](Operational/project/config/TlmPacketizerCfg.fpp), which is also the default of
-parameter `SECTION_CONFIGS`; the packetizer runs at 1 Hz.
+parameter `SECTION_CONFIGS`; the packetizer runs at 1 Hz. "On change" below means that a channel of the packet
+was written since the last send, whether or not its value differs; several channels are written every second,
+so most health and operations packets are sent at their shortest interval. `comLoggerDp` drops the recorded
+section until recording is started with `StartComDp`.
 
 | Group | Content | Realtime | Recorded |
 | --- | --- | --- | --- |
@@ -176,7 +179,9 @@ parameter `SECTION_CONFIGS`; the packetizer runs at 1 Hz.
 | 3 diagnostics | Versions, configuration, sequence names, IMU and GPS readings, CPU cores | Not sent | Not sent |
 
 Diagnostics are sent on command: `CdhCore.tlmSend.SEND_PKT` sends one packet once,
-`CONFIGURE_GROUP_SEND` enables the group in one section, and `SET_LEVEL 3` enables it in both.
+`CONFIGURE_GROUP_SEND` enables the group in one section, and `SET_LEVEL 3` enables it in both (`SET_LEVEL`
+sets the send state of every group in both sections). An enabled diagnostics packet is sent on change, 10 s
+apart or more.
 The CFDP parameter channel `PRM_CHANNEL_CONFIG` (1648
 bytes) does not fit a packet and is omitted.
 
