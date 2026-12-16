@@ -10,8 +10,10 @@ module DataProductsConfig {
     module QueueSizes {
         # A burst of 10 products (dpBurst) reaches each of these queues while the recorders and the
         # camera write theirs: a full queue is an assertion, so each holds twice the burst. dpMgr takes
-        # as many products in one tick as there are buffers (16), from a rate group of higher priority
-        constant dpCat    = 20
+        # as many products in one tick as there are buffers (16), from a rate group of higher priority.
+        # dpCat is told of each product written, and no buffer bounds that: it holds the largest burst
+        # (64) while it builds the catalog or rewrites its state file
+        constant dpCat    = 80
         constant dpMgr  = 40
         constant dpWriter   = 20
         constant dpBufferAccumulator = 20
