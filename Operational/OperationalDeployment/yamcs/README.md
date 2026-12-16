@@ -13,6 +13,7 @@ The only difference is the `CfdpService` of `etc/yamcs.fprime-project.yaml`, set
 | `eofAckTimeout` | 5 s | 10 s | The round trip is 2.4 s, and the flight software answers on its next 1 Hz cycle |
 | `nakTimeout` | 5 s | 10 s | As above |
 | `inactivityTimeout` | 10 s | 30 s | A burst of lost frames and a retransmission must not end a downlink |
+| `pendingAfterCompletion` | 10 min | 30 s | `CfdpManager` numbers transactions from 1 again after a restart (deployment issue 10); YAMCS ignores a number it finished within this time, so the first files after a restart failed and the catalog halted. Not covered: a restart within 30 s of a finished file, or during one |
 
 fprime-yamcs has no option for these arguments, hence the copy. When fprime-yamcs is updated, copy its
 configuration again and reapply the table.

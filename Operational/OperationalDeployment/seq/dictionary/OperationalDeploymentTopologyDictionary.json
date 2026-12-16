@@ -2148,6 +2148,50 @@
       "annotation" : "Send file status enum"
     },
     {
+      "kind" : "enum",
+      "qualifiedName" : "Operational.BootCountStatus",
+      "representationType" : {
+        "name" : "I32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : true
+      },
+      "enumeratedConstants" : [
+        {
+          "name" : "NOT_COUNTED",
+          "value" : 0,
+          "annotation" : "configure was not called"
+        },
+        {
+          "name" : "OK",
+          "value" : 1,
+          "annotation" : "The stored count was read, incremented and stored"
+        },
+        {
+          "name" : "NEW_FILE",
+          "value" : 2,
+          "annotation" : "There was no file: the count starts at 1"
+        },
+        {
+          "name" : "INVALID_FILE",
+          "value" : 3,
+          "annotation" : "The file was read and is short, long or fails its check: the count starts again at 1"
+        },
+        {
+          "name" : "READ_FAILED",
+          "value" : 4,
+          "annotation" : "The file exists and could not be read: the count is not known (0), the file is left as it is"
+        },
+        {
+          "name" : "STORE_FAILED",
+          "value" : 5,
+          "annotation" : "The count could not be stored: the next start will report this count again"
+        }
+      ],
+      "default" : "Operational.BootCountStatus.NOT_COUNTED",
+      "annotation" : "Result of counting the start in the boot count file"
+    },
+    {
       "kind" : "struct",
       "qualifiedName" : "MpuImu.ImuData",
       "members" : {
@@ -3511,6 +3555,30 @@
         "signed" : false
       },
       "annotation" : "The id type."
+    },
+    {
+      "kind" : "enum",
+      "qualifiedName" : "Operational.LinkState",
+      "representationType" : {
+        "name" : "I32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : true
+      },
+      "enumeratedConstants" : [
+        {
+          "name" : "CLOSED",
+          "value" : 0,
+          "annotation" : "Frames are refused, as by a radio that reports no link"
+        },
+        {
+          "name" : "OPEN",
+          "value" : 1,
+          "annotation" : "Frames are sent to the driver"
+        }
+      ],
+      "default" : "Operational.LinkState.CLOSED",
+      "annotation" : "State of the downlink"
     },
     {
       "kind" : "alias",
@@ -9698,6 +9766,47 @@
       "annotation" : "A command to enable or disable system resource telemetry"
     },
     {
+      "name" : "Operational.comStub.SET_LINK",
+      "commandKind" : "sync",
+      "opcode" : 268521472,
+      "formalParams" : [
+        {
+          "name" : "state",
+          "type" : {
+            "name" : "Operational.LinkState",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "State to set"
+        }
+      ],
+      "annotation" : "Open or close the downlink"
+    },
+    {
+      "name" : "Operational.comStub.START_LINK_PRM_SET",
+      "commandKind" : "set",
+      "opcode" : 268521473,
+      "formalParams" : [
+        {
+          "name" : "val",
+          "type" : {
+            "name" : "Operational.LinkState",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "annotation" : "State of the downlink at start-up"
+    },
+    {
+      "name" : "Operational.comStub.START_LINK_PRM_SAVE",
+      "commandKind" : "save",
+      "opcode" : 268521474,
+      "formalParams" : [
+      ],
+      "annotation" : "State of the downlink at start-up"
+    },
+    {
       "name" : "Operational.sensorDataProducer.START_SERIALIZING",
       "commandKind" : "sync",
       "opcode" : 268533760,
@@ -9712,6 +9821,680 @@
       "formalParams" : [
       ],
       "annotation" : "Stop serializing sensor data. Any partially filled container is sent."
+    },
+    {
+      "name" : "Operational.collectSeq.RUN",
+      "commandKind" : "async",
+      "opcode" : 268537856,
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false,
+          "annotation" : "The name of the sequence file"
+        },
+        {
+          "name" : "block",
+          "type" : {
+            "name" : "Svc.BlockState",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Block until sequence has finished running"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Run a Wasm module main function on it's own in the interpreter\nThis command first resets the store (discarding any modules previously staged\nwith LOAD), then is short-hand for:\n\n```sh\nCANCEL # doesn't actually cancel a sequence, just resets the store\nLOAD [fileName] \"\"\nINVOKE \"\" [block]\n```\n\nIf $block == Svc.BlockState.BLOCK this command will wait for completion."
+    },
+    {
+      "name" : "Operational.collectSeq.LOAD",
+      "commandKind" : "async",
+      "opcode" : 268537857,
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false,
+          "annotation" : "The name of the sequence file"
+        },
+        {
+          "name" : "name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "WebAssembly module name (empty for a single unnamed module)"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Loads and validates a WebAssembly module into the store under the given name.\nNaming the module lets its exports be referenced by other modules and lets\nINVOKE, GLOBAL_GET and GLOBAL_SET address it. Use an empty name for a single,\nstandalone module. The name must not conflict with a previously loaded module."
+    },
+    {
+      "name" : "Operational.collectSeq.INVOKE",
+      "commandKind" : "async",
+      "opcode" : 268537858,
+      "formalParams" : [
+        {
+          "name" : "module",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the module to invoke a function from"
+        },
+        {
+          "name" : "block",
+          "type" : {
+            "name" : "Svc.BlockState",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Block until sequence has finished running"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Invoke a main function from a loaded module"
+    },
+    {
+      "name" : "Operational.collectSeq.WAIT",
+      "commandKind" : "async",
+      "opcode" : 268537859,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Wait for the interpreter to finish and return it's result as a CmdResponse"
+    },
+    {
+      "name" : "Operational.collectSeq.CANCEL",
+      "commandKind" : "sync",
+      "opcode" : 268537860,
+      "formalParams" : [
+      ],
+      "annotation" : "Cancels a running or validated sequence. After running CANCEL, the sequencer should return to IDLE\nThis completely clears the store."
+    },
+    {
+      "name" : "Operational.collectSeq.PAUSE",
+      "commandKind" : "async",
+      "opcode" : 268537861,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Pauses the execution of the sequencer, just before it is about to start spinning.\nThis simply pends a pause flag that will be taken before the sequence engine starts\nup again.\n\nThis command completes immediately"
+    },
+    {
+      "name" : "Operational.collectSeq.CONTINUE",
+      "commandKind" : "async",
+      "opcode" : 268537862,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Resume the sequence from a paused state"
+    },
+    {
+      "name" : "Operational.collectSeq.GLOBAL_SET_I32",
+      "commandKind" : "async",
+      "opcode" : 268537863,
+      "formalParams" : [
+        {
+          "name" : "moduleName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the module to set global for"
+        },
+        {
+          "name" : "name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the global"
+        },
+        {
+          "name" : "value",
+          "type" : {
+            "name" : "I32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : true
+          },
+          "ref" : false,
+          "annotation" : "Value to set global to"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Set a global variable to a given i32 value.\nCommand fails if the module is not found, global is not exported, mutable, or of i32 type"
+    },
+    {
+      "name" : "Operational.collectSeq.GLOBAL_SET_I64",
+      "commandKind" : "async",
+      "opcode" : 268537864,
+      "formalParams" : [
+        {
+          "name" : "moduleName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the module to set global for"
+        },
+        {
+          "name" : "name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the global"
+        },
+        {
+          "name" : "value",
+          "type" : {
+            "name" : "I64",
+            "kind" : "integer",
+            "size" : 64,
+            "signed" : true
+          },
+          "ref" : false,
+          "annotation" : "Value to set global to"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Set a global variable to a given i64 value.\nCommand fails if the module is not found, global is not exported, mutable, or of i64 type"
+    },
+    {
+      "name" : "Operational.collectSeq.GLOBAL_SET_F32",
+      "commandKind" : "async",
+      "opcode" : 268537865,
+      "formalParams" : [
+        {
+          "name" : "moduleName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the module to set global for"
+        },
+        {
+          "name" : "name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the global"
+        },
+        {
+          "name" : "value",
+          "type" : {
+            "name" : "F32",
+            "kind" : "float",
+            "size" : 32
+          },
+          "ref" : false,
+          "annotation" : "Value to set global to"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Set a global variable to a given f32 value.\nCommand fails if the module is not found, global is not exported, mutable, or of f32 type"
+    },
+    {
+      "name" : "Operational.collectSeq.GLOBAL_SET_F64",
+      "commandKind" : "async",
+      "opcode" : 268537866,
+      "formalParams" : [
+        {
+          "name" : "moduleName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the module to set global for"
+        },
+        {
+          "name" : "name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the global"
+        },
+        {
+          "name" : "value",
+          "type" : {
+            "name" : "F64",
+            "kind" : "float",
+            "size" : 64
+          },
+          "ref" : false,
+          "annotation" : "Value to set global to"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Set a global variable to a given f64 value.\nCommand fails if the module is not found, global is not exported, mutable, or of f64 type"
+    },
+    {
+      "name" : "Operational.collectSeq.GLOBAL_GET",
+      "commandKind" : "async",
+      "opcode" : 268537867,
+      "formalParams" : [
+        {
+          "name" : "moduleName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the module to get global for"
+        },
+        {
+          "name" : "name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false,
+          "annotation" : "Name of the global"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Get the current value of a global variable and emit an event\nCommand fails if the module is not found or the global is not exported"
+    },
+    {
+      "name" : "Operational.collectSeq.HOST_FUNCTION_TIMEOUT_SECS_PRM_SET",
+      "commandKind" : "set",
+      "opcode" : 268537868,
+      "formalParams" : [
+        {
+          "name" : "val",
+          "type" : {
+            "name" : "F32",
+            "kind" : "float",
+            "size" : 32
+          },
+          "ref" : false
+        }
+      ],
+      "annotation" : "the number of seconds to wait before giving up\non a host function/command. if <= 0 or greater than U32 max, never time out.\naccuracy of this timeout is determined by the rate group driving this\ncomponent. it will be rounded up."
+    },
+    {
+      "name" : "Operational.collectSeq.HOST_FUNCTION_TIMEOUT_SECS_PRM_SAVE",
+      "commandKind" : "save",
+      "opcode" : 268537869,
+      "formalParams" : [
+      ],
+      "annotation" : "the number of seconds to wait before giving up\non a host function/command. if <= 0 or greater than U32 max, never time out.\naccuracy of this timeout is determined by the rate group driving this\ncomponent. it will be rounded up."
+    },
+    {
+      "name" : "Operational.collectSeq.INSTRUCTION_FUEL_PRM_SET",
+      "commandKind" : "set",
+      "opcode" : 268537870,
+      "formalParams" : [
+        {
+          "name" : "val",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "annotation" : "Number of Wasm instructions to execute per interpreter cycle.\nLarger numbers will effect the responsiveness of the interpreter to\n`PAUSE` commands. The interpreter will always pause before commands.\n\nLarger numbers make the interpreter faster because the engine doesn't\nneed to feed itself through a queue to fuel more cycles."
+    },
+    {
+      "name" : "Operational.collectSeq.INSTRUCTION_FUEL_PRM_SAVE",
+      "commandKind" : "save",
+      "opcode" : 268537871,
+      "formalParams" : [
+      ],
+      "annotation" : "Number of Wasm instructions to execute per interpreter cycle.\nLarger numbers will effect the responsiveness of the interpreter to\n`PAUSE` commands. The interpreter will always pause before commands.\n\nLarger numbers make the interpreter faster because the engine doesn't\nneed to feed itself through a queue to fuel more cycles."
+    },
+    {
+      "name" : "Operational.collectSeq.SEQ_BASE_DIR_PRM_SET",
+      "commandKind" : "set",
+      "opcode" : 268537872,
+      "formalParams" : [
+        {
+          "name" : "val",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        }
+      ],
+      "annotation" : "A literal prefix prepended to every requested sequence file path before\nresolution following the rules of Os::File::open. When non-empty it\nalso acts as a containment boundary: a requested name with a \"..\" component is\nrejected rather than being allowed to escape the prefix."
+    },
+    {
+      "name" : "Operational.collectSeq.SEQ_BASE_DIR_PRM_SAVE",
+      "commandKind" : "save",
+      "opcode" : 268537873,
+      "formalParams" : [
+      ],
+      "annotation" : "A literal prefix prepended to every requested sequence file path before\nresolution following the rules of Os::File::open. When non-empty it\nalso acts as a containment boundary: a requested name with a \"..\" component is\nrejected rather than being allowed to escape the prefix."
+    },
+    {
+      "name" : "Operational.collectSeq.READ_BACKTRACE_ENABLED_PRM_SET",
+      "commandKind" : "set",
+      "opcode" : 268537874,
+      "formalParams" : [
+        {
+          "name" : "val",
+          "type" : {
+            "name" : "bool",
+            "kind" : "bool",
+            "size" : 8
+          },
+          "ref" : false
+        }
+      ],
+      "annotation" : "Emit SequenceBacktrace, the guest call stack, at each telemetry and parameter\nread. Off by default since a sequence polling a channel emits one event per\nread. Command responses and failure events carry their call stack regardless."
+    },
+    {
+      "name" : "Operational.collectSeq.READ_BACKTRACE_ENABLED_PRM_SAVE",
+      "commandKind" : "save",
+      "opcode" : 268537875,
+      "formalParams" : [
+      ],
+      "annotation" : "Emit SequenceBacktrace, the guest call stack, at each telemetry and parameter\nread. Off by default since a sequence polling a channel emits one event per\nread. Command responses and failure events carry their call stack regardless."
+    },
+    {
+      "name" : "Operational.collectSeq.REQUIRE_CRC_PRM_SET",
+      "commandKind" : "set",
+      "opcode" : 268537876,
+      "formalParams" : [
+        {
+          "name" : "val",
+          "type" : {
+            "name" : "bool",
+            "kind" : "bool",
+            "size" : 8
+          },
+          "ref" : false
+        }
+      ],
+      "annotation" : "Controls whether the custom `fp1` section that holds a CRC32 for validating the sequence\nis enforced at load-time by the engine.\nIf this is false and the component has the `fp1` section, it is still\nvalidated and rejected on a mismatch."
+    },
+    {
+      "name" : "Operational.collectSeq.REQUIRE_CRC_PRM_SAVE",
+      "commandKind" : "save",
+      "opcode" : 268537877,
+      "formalParams" : [
+      ],
+      "annotation" : "Controls whether the custom `fp1` section that holds a CRC32 for validating the sequence\nis enforced at load-time by the engine.\nIf this is false and the component has the `fp1` section, it is still\nvalidated and rejected on a mismatch."
+    },
+    {
+      "name" : "Operational.collectScheduler.LOAD_TABLE",
+      "commandKind" : "async",
+      "opcode" : 268541952,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Load the table from the table file"
+    },
+    {
+      "name" : "Operational.collectScheduler.SAVE_TABLE",
+      "commandKind" : "async",
+      "opcode" : 268541953,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Write the table, without row states, to the table file; a table of empty rows is written as a file of zero rows"
+    },
+    {
+      "name" : "Operational.collectScheduler.SET_ROW_ENABLED",
+      "commandKind" : "async",
+      "opcode" : 268541954,
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Row index"
+        },
+        {
+          "name" : "enabled",
+          "type" : {
+            "name" : "Fw.Enabled",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "New enabled flag"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Enable or disable a row"
+    },
+    {
+      "name" : "Operational.collectScheduler.SET_SEQ_ENABLED",
+      "commandKind" : "async",
+      "opcode" : 268541955,
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false,
+          "annotation" : "Sequence file"
+        },
+        {
+          "name" : "enabled",
+          "type" : {
+            "name" : "Fw.Enabled",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "New enabled flag"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Enable or disable every row holding a sequence file name"
+    },
+    {
+      "name" : "Operational.collectScheduler.SET_ROW",
+      "commandKind" : "async",
+      "opcode" : 268541956,
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Row index"
+        },
+        {
+          "name" : "time",
+          "type" : {
+            "name" : "Fw.TimeValue",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Time or delay; microseconds 0 to 999999"
+        },
+        {
+          "name" : "mode",
+          "type" : {
+            "name" : "Svc.SeqScheduler.TimeMode",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Interpretation of time"
+        },
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false,
+          "annotation" : "Sequence file"
+        },
+        {
+          "name" : "busyPolicy",
+          "type" : {
+            "name" : "Svc.SeqScheduler.BusyPolicy",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Action when due while a sequence is running"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Set a row and enable it; the row returns to PENDING"
+    },
+    {
+      "name" : "Operational.collectScheduler.DUMP_TABLE",
+      "commandKind" : "async",
+      "opcode" : 268541957,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Produce a data product of the table"
+    },
+    {
+      "name" : "Operational.collectScheduler.REPORT_ACTIVE_ROW",
+      "commandKind" : "async",
+      "opcode" : 268541958,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Report the next-due row in an event"
+    },
+    {
+      "name" : "Operational.collectScheduler.SET_ENABLED",
+      "commandKind" : "async",
+      "opcode" : 268541959,
+      "formalParams" : [
+        {
+          "name" : "enabled",
+          "type" : {
+            "name" : "Fw.Enabled",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "New enabled flag"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Enable or disable the whole component; while disabled every row is treated as disabled; no row's enabled flag is changed"
+    },
+    {
+      "name" : "Operational.collectScheduler.TABLE_FILE_PRM_SET",
+      "commandKind" : "set",
+      "opcode" : 268541960,
+      "formalParams" : [
+        {
+          "name" : "val",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        }
+      ],
+      "annotation" : "Table file path; when not set or empty, the default table file given to configure is used"
+    },
+    {
+      "name" : "Operational.collectScheduler.TABLE_FILE_PRM_SAVE",
+      "commandKind" : "save",
+      "opcode" : 268541961,
+      "formalParams" : [
+      ],
+      "annotation" : "Table file path; when not set or empty, the default table file given to configure is used"
+    },
+    {
+      "name" : "Operational.collectScheduler.LATE_TOLERANCE_SEC_PRM_SET",
+      "commandKind" : "set",
+      "opcode" : 268541962,
+      "formalParams" : [
+        {
+          "name" : "val",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "annotation" : "Seconds past due within which a row is still run; the default is two\nperiods of a 1 Hz tick (SDD 3.5.1)"
+    },
+    {
+      "name" : "Operational.collectScheduler.LATE_TOLERANCE_SEC_PRM_SAVE",
+      "commandKind" : "save",
+      "opcode" : 268541963,
+      "formalParams" : [
+      ],
+      "annotation" : "Seconds past due within which a row is still run; the default is two\nperiods of a 1 Hz tick (SDD 3.5.1)"
+    },
+    {
+      "name" : "Operational.collectScheduler.CLEAR_TABLE",
+      "commandKind" : "async",
+      "opcode" : 268541964,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Make every row of the table in memory empty; the table file is not changed"
+    },
+    {
+      "name" : "Operational.collectScheduler.VALIDATE_TABLE",
+      "commandKind" : "async",
+      "opcode" : 268541965,
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false,
+          "annotation" : "Table file to check; empty for the file LOAD_TABLE would read"
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Check a table file and the sequence files it names; the table in memory and the file are not changed"
     },
     {
       "name" : "Bmp280.bmpManager.PRESSURE_OVERSAMPLING_PRM_SET",
@@ -10613,6 +11396,93 @@
         "signed" : false
       },
       "id" : 268472321,
+      "default" : 2,
+      "annotation" : "Seconds past due within which a row is still run; the default is two\nperiods of a 1 Hz tick (SDD 3.5.1)"
+    },
+    {
+      "name" : "Operational.comStub.START_LINK",
+      "type" : {
+        "name" : "Operational.LinkState",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268521472,
+      "default" : "Operational.LinkState.CLOSED",
+      "annotation" : "State of the downlink at start-up"
+    },
+    {
+      "name" : "Operational.collectSeq.HOST_FUNCTION_TIMEOUT_SECS",
+      "type" : {
+        "name" : "F32",
+        "kind" : "float",
+        "size" : 32
+      },
+      "id" : 268537856,
+      "default" : 60.0,
+      "annotation" : "the number of seconds to wait before giving up\non a host function/command. if <= 0 or greater than U32 max, never time out.\naccuracy of this timeout is determined by the rate group driving this\ncomponent. it will be rounded up."
+    },
+    {
+      "name" : "Operational.collectSeq.INSTRUCTION_FUEL",
+      "type" : {
+        "name" : "FwSizeType",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268537857,
+      "default" : 1000,
+      "annotation" : "Number of Wasm instructions to execute per interpreter cycle.\nLarger numbers will effect the responsiveness of the interpreter to\n`PAUSE` commands. The interpreter will always pause before commands.\n\nLarger numbers make the interpreter faster because the engine doesn't\nneed to feed itself through a queue to fuel more cycles."
+    },
+    {
+      "name" : "Operational.collectSeq.SEQ_BASE_DIR",
+      "type" : {
+        "name" : "string",
+        "kind" : "string",
+        "size" : 240
+      },
+      "id" : 268537858,
+      "default" : "",
+      "annotation" : "A literal prefix prepended to every requested sequence file path before\nresolution following the rules of Os::File::open. When non-empty it\nalso acts as a containment boundary: a requested name with a \"..\" component is\nrejected rather than being allowed to escape the prefix."
+    },
+    {
+      "name" : "Operational.collectSeq.READ_BACKTRACE_ENABLED",
+      "type" : {
+        "name" : "bool",
+        "kind" : "bool",
+        "size" : 8
+      },
+      "id" : 268537859,
+      "default" : false,
+      "annotation" : "Emit SequenceBacktrace, the guest call stack, at each telemetry and parameter\nread. Off by default since a sequence polling a channel emits one event per\nread. Command responses and failure events carry their call stack regardless."
+    },
+    {
+      "name" : "Operational.collectSeq.REQUIRE_CRC",
+      "type" : {
+        "name" : "bool",
+        "kind" : "bool",
+        "size" : 8
+      },
+      "id" : 268537860,
+      "default" : true,
+      "annotation" : "Controls whether the custom `fp1` section that holds a CRC32 for validating the sequence\nis enforced at load-time by the engine.\nIf this is false and the component has the `fp1` section, it is still\nvalidated and rejected on a mismatch."
+    },
+    {
+      "name" : "Operational.collectScheduler.TABLE_FILE",
+      "type" : {
+        "name" : "string",
+        "kind" : "string",
+        "size" : 240
+      },
+      "id" : 268541952,
+      "default" : "",
+      "annotation" : "Table file path; when not set or empty, the default table file given to configure is used"
+    },
+    {
+      "name" : "Operational.collectScheduler.LATE_TOLERANCE_SEC",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268541953,
       "default" : 2,
       "annotation" : "Seconds past due within which a row is still run; the default is two\nperiods of a 1 Hz tick (SDD 3.5.1)"
     },
@@ -25440,6 +26310,35 @@
       "annotation" : "Failed to start recording due to invalid configuration"
     },
     {
+      "name" : "Operational.comStub.LinkOpened",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "framesRefused",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Frames refused while the downlink was closed"
+        }
+      ],
+      "id" : 268521472,
+      "format" : "Downlink opened: {} frames refused while closed",
+      "annotation" : "The downlink was opened"
+    },
+    {
+      "name" : "Operational.comStub.LinkClosed",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+      ],
+      "id" : 268521473,
+      "format" : "Downlink closed",
+      "annotation" : "The downlink was closed"
+    },
+    {
       "name" : "Operational.sensorDataProducer.DpStarted",
       "severity" : "ACTIVITY_LO",
       "formalParams" : [
@@ -25493,6 +26392,2183 @@
       "id" : 268533764,
       "format" : "Sensor data product production stopped",
       "annotation" : "Data product production was stopped by command"
+    },
+    {
+      "name" : "Operational.collectSeq.StoreAllocationSucceeded",
+      "severity" : "DIAGNOSTIC",
+      "formalParams" : [
+        {
+          "name" : "moduleCount",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537856,
+      "format" : "Successfully allocated store with {} modules",
+      "annotation" : "The interpreter store was allocated with capacity for the given number of modules"
+    },
+    {
+      "name" : "Operational.collectSeq.ControllerCannotInvoke",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+      ],
+      "id" : 268537857,
+      "format" : "Cannot invoke a module when no module is loaded",
+      "annotation" : "A command was issued in a state where it is not valid"
+    },
+    {
+      "name" : "Operational.collectSeq.ControllerBusy",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "signalSource",
+          "type" : {
+            "name" : "Svc.WasmSequencer.SignalSource",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "state",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ControllerStateMachine.State",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537858,
+      "format" : "Controller cannot process signal {} in state {}",
+      "annotation" : "A command was issued in a state where it is not valid"
+    },
+    {
+      "name" : "Operational.collectSeq.ModuleNotFound",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "module_name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537859,
+      "format" : "Module with name {} is not loaded into the store",
+      "annotation" : "Failed to find a loaded module with the requested name"
+    },
+    {
+      "name" : "Operational.collectSeq.MemoryGrowRejected",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Svc.WasmSequencer.MemoryGrowFailReason",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "why the grow was rejected"
+        },
+        {
+          "name" : "requestedSize",
+          "type" : {
+            "name" : "U64",
+            "kind" : "integer",
+            "size" : 64,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "the requested new linear-memory size in bytes"
+        }
+      ],
+      "id" : 268537860,
+      "format" : "Guest memory.grow rejected: {} (requested {} bytes)",
+      "annotation" : "A guest memory.grow could not be serviced by the guest bump allocator and was rejected.\nThe guest sees memory.grow return -1; execution continues."
+    },
+    {
+      "name" : "Operational.collectSeq.GlobalSetFailed",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "module_name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "globalName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Svc.WasmSequencer.Status",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537861,
+      "format" : "Failed to set global value for module {} global name {}: {}"
+    },
+    {
+      "name" : "Operational.collectSeq.GlobalGetFailed",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "module_name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "globalName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Svc.WasmSequencer.Status",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537862,
+      "format" : "Failed to get global value for module {} global name {}: {}"
+    },
+    {
+      "name" : "Operational.collectSeq.GlobalValueI32",
+      "severity" : "ACTIVITY_LO",
+      "formalParams" : [
+        {
+          "name" : "module_name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "globalName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "value",
+          "type" : {
+            "name" : "I32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : true
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537863,
+      "format" : "Global value module={} name={} value={}"
+    },
+    {
+      "name" : "Operational.collectSeq.GlobalValueI64",
+      "severity" : "ACTIVITY_LO",
+      "formalParams" : [
+        {
+          "name" : "module_name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "globalName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "value",
+          "type" : {
+            "name" : "I64",
+            "kind" : "integer",
+            "size" : 64,
+            "signed" : true
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537864,
+      "format" : "Global value module={} name={} value={}"
+    },
+    {
+      "name" : "Operational.collectSeq.GlobalValueF32",
+      "severity" : "ACTIVITY_LO",
+      "formalParams" : [
+        {
+          "name" : "module_name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "globalName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "value",
+          "type" : {
+            "name" : "F32",
+            "kind" : "float",
+            "size" : 32
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537865,
+      "format" : "Global value module={} name={} value={}"
+    },
+    {
+      "name" : "Operational.collectSeq.GlobalValueF64",
+      "severity" : "ACTIVITY_LO",
+      "formalParams" : [
+        {
+          "name" : "module_name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "globalName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 16
+          },
+          "ref" : false
+        },
+        {
+          "name" : "value",
+          "type" : {
+            "name" : "F64",
+            "kind" : "float",
+            "size" : 64
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537866,
+      "format" : "Global value module={} name={} value={}"
+    },
+    {
+      "name" : "Operational.collectSeq.FileOpenError",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "I32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : true
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537867,
+      "format" : "Failed to open Wasm module file {}: status {}",
+      "annotation" : "Failed to open the requested Wasm module file"
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceFilePathTooLong",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "baseDir",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537868,
+      "format" : "Sequence file path too long: base dir {} + file {}",
+      "annotation" : "The SEQ_BASE_DIR base directory joined with the requested sequence file path\nexceeds the file-path buffer; the load will fail to open the truncated path."
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceFilePathNotContained",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "baseDir",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537869,
+      "format" : "Sequence file {} is not contained within base dir {} (path traversal rejected)",
+      "annotation" : "A ground-supplied sequence file name contained a \"..\" path-traversal component\nwhile SEQ_BASE_DIR was configured, so it could escape the base directory. The\nload is rejected rather than opening a path outside the configured base dir."
+    },
+    {
+      "name" : "Operational.collectSeq.ModuleLoadFailed",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "Svc.WasmSequencer.Status",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "checksumStatus",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ChecksumStatus",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537870,
+      "format" : "Module load failed: {}, {}",
+      "annotation" : "A module failed to decode/validate while loading"
+    },
+    {
+      "name" : "Operational.collectSeq.ModuleMissingChecksumIgnored",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+      ],
+      "id" : 268537871,
+      "format" : "Module does not contain an fp1 checksum section. Continuing as REQUIRE_CRC == false"
+    },
+    {
+      "name" : "Operational.collectSeq.ModuleChecksumMismatch",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "storedChecksum",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        },
+        {
+          "name" : "computedChecksum",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537872,
+      "format" : "Module's stored and computed checksum do not match. Stored 0x{x}, Computed 0x{x}"
+    },
+    {
+      "name" : "Operational.collectSeq.ModuleMainInvokeFailed",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "Svc.WasmSequencer.Status",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537873,
+      "format" : "Module main invoke failed: {}",
+      "annotation" : "Failed to invoke a module's main entrypoint"
+    },
+    {
+      "name" : "Operational.collectSeq.ModuleStartInvokeFailed",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "Svc.WasmSequencer.Status",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537874,
+      "format" : "Module start invoke failed: {}",
+      "annotation" : "Failed to invoke a module's start function"
+    },
+    {
+      "name" : "Operational.collectSeq.TooManyBlockingCommands",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+      ],
+      "id" : 268537875,
+      "format" : "Too many commands blocking on sequencer finish",
+      "annotation" : "A blocking command could not be queued because too many commands are already\nwaiting on the sequencer to finish"
+    },
+    {
+      "name" : "Operational.collectSeq.BufferTooLarge",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "host_function",
+          "type" : {
+            "name" : "Svc.WasmSequencer.HostFunction",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "size",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        },
+        {
+          "name" : "maxSize",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537876,
+      "format" : "Host function {} buffer payload size {} larger than host maximum size {}",
+      "annotation" : "A guest host function supplied a buffer larger than the host maximum for that call"
+    },
+    {
+      "name" : "Operational.collectSeq.BufferTooSmall",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "host_function",
+          "type" : {
+            "name" : "Svc.WasmSequencer.HostFunction",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "size",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        },
+        {
+          "name" : "valueSize",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537877,
+      "format" : "Host function {} buffer payload size {} smaller than host value size {}",
+      "annotation" : "A guest host function supplied a buffer too small to hold the host value being returned"
+    },
+    {
+      "name" : "Operational.collectSeq.HostFunctionInvalidPointer",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "host_function",
+          "type" : {
+            "name" : "Svc.WasmSequencer.HostFunction",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "code",
+          "type" : {
+            "name" : "Svc.WasmSequencer.Status",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537878,
+      "format" : "Failed to read guest pointer in host function {}: {}"
+    },
+    {
+      "name" : "Operational.collectSeq.InvalidBlockingTypeValue",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "invalidValue",
+          "type" : {
+            "name" : "I32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : true
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537879,
+      "format" : "Invalid blocking type value passed to serial_recv: {}"
+    },
+    {
+      "name" : "Operational.collectSeq.HostFunctionInvalidPort",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "host_function",
+          "type" : {
+            "name" : "Svc.WasmSequencer.HostFunction",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "index",
+          "type" : {
+            "name" : "I32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : true
+          },
+          "ref" : false
+        },
+        {
+          "name" : "numPorts",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537880,
+      "format" : "Host function {} requested invalid serial port index {} (have {} ports)",
+      "annotation" : "A guest serial port host function requested a port index outside the configured range"
+    },
+    {
+      "name" : "Operational.collectSeq.SerialPortSendFailed",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "host_function",
+          "type" : {
+            "name" : "Svc.WasmSequencer.HostFunction",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "I32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : true
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537881,
+      "format" : "Host function {} failed to send on serial port: serialize status {}",
+      "annotation" : "A guest serial port payload could not be serialized onto the serial output port\n(the receiving port rejected the guest-supplied bytes)"
+    },
+    {
+      "name" : "Operational.collectSeq.SerialInFrameTooLarge",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "portIndex",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        },
+        {
+          "name" : "size",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        },
+        {
+          "name" : "maxSize",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537882,
+      "format" : "Serial input port {} dropped oversized frame of {} bytes (queue max {})",
+      "annotation" : "An inbound serial frame was larger than the receiving queue could ever hold and was\ndropped. serialIn is fed by external hardware/ground data, so an oversized frame is\nrejected here rather than asserting on flight software."
+    },
+    {
+      "name" : "Operational.collectSeq.HostFunctionInvalidSeverity",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "raw",
+          "type" : {
+            "name" : "I32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : true
+          },
+          "ref" : false
+        },
+        {
+          "name" : "msg",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 128
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537883,
+      "format" : "Guest event at invalid/forbidden severity '{}': {}",
+      "annotation" : "The guest requested an event at a severity that is not permitted for guest\nprograms (an out-of-range id, or FATAL/COMMAND which are reserved for the\nhost). The guest message is preserved and reported here at WARNING_HI."
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceStarting",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "index",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ModuleIdx",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "name",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false,
+          "annotation" : "As reported by SeqName: the module name, or the file name without .wasm"
+        }
+      ],
+      "id" : 268537884,
+      "format" : "Sequence at index {} ({}) starting",
+      "annotation" : "A sequence is starting after the main entrypoint was invoked"
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceSucceeded",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "index",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ModuleIdx",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537885,
+      "format" : "Sequence at index {} finished successfully",
+      "annotation" : "The interpreter ran a program to completion"
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceCancelled",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "index",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ModuleIdx",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "phase",
+          "type" : {
+            "name" : "Svc.WasmSequencer.SequencePhase",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537886,
+      "format" : "Sequence at index {} was cancelled during {}",
+      "annotation" : "The sequence was cancelled"
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceExited",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "index",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ModuleIdx",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "phase",
+          "type" : {
+            "name" : "Svc.WasmSequencer.SequencePhase",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "code",
+          "type" : {
+            "name" : "I32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : true
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537887,
+      "format" : "Sequence at index {} exited during {} with non-zero code {}",
+      "annotation" : "The sequence finished with a non-zero code: the guest returned a non-zero\nvalue from main, or called fprime.exit with a non-zero code"
+    },
+    {
+      "name" : "Operational.collectSeq.SequencePanic",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "index",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ModuleIdx",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "phase",
+          "type" : {
+            "name" : "Svc.WasmSequencer.SequencePhase",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "code",
+          "type" : {
+            "name" : "I32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : true
+          },
+          "ref" : false
+        },
+        {
+          "name" : "pcs",
+          "type" : {
+            "name" : "Svc.WasmSequencer.PcBacktrace",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537888,
+      "format" : "Sequence at index {} panicked during {} with code {} at {}",
+      "annotation" : "The guest called fprime.panic. `pcs` is the guest call stack at the panic,\ninnermost first, padded with zeros past the outermost frame."
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceTrapped",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "index",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ModuleIdx",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "phase",
+          "type" : {
+            "name" : "Svc.WasmSequencer.SequencePhase",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Svc.WasmSequencer.TrapReason",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "pcs",
+          "type" : {
+            "name" : "Svc.WasmSequencer.PcBacktrace",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537889,
+      "format" : "Sequence at index {} trapped during {}: {} at {}",
+      "annotation" : "The interpreter aborted the sequence with a byte-code trap. `pcs` is the guest\ncall stack at the trap, innermost first, padded with zeros past the outermost frame."
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceHostFailure",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "index",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ModuleIdx",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "phase",
+          "type" : {
+            "name" : "Svc.WasmSequencer.SequencePhase",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ExitReason",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "hostFunction",
+          "type" : {
+            "name" : "Svc.WasmSequencer.HostFunction",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "pcs",
+          "type" : {
+            "name" : "Svc.WasmSequencer.PcBacktrace",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537890,
+      "format" : "Sequence at index {} failed during {}: {} while awaiting host function {} at {}",
+      "annotation" : "A host function the sequence was awaiting failed: an error reply, a reply\ntimeout, an unexpected reply, or an incomparable timer. `pcs` is the guest call\nstack at the failed host call (e.g. a command whose response timed out),\ninnermost first, padded with zeros past the outermost frame."
+    },
+    {
+      "name" : "Operational.collectSeq.CommandComplete",
+      "severity" : "ACTIVITY_LO",
+      "formalParams" : [
+        {
+          "name" : "opcode",
+          "type" : {
+            "name" : "FwOpcodeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "pcs",
+          "type" : {
+            "name" : "Svc.WasmSequencer.PcBacktrace",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537891,
+      "format" : "Command (opcode {}) complete at {}",
+      "annotation" : "A command sent by the sequence completed successfully. `pcs` is the guest call\nstack at the command, innermost first, padded with zeros past the outermost frame."
+    },
+    {
+      "name" : "Operational.collectSeq.CommandError",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "opcode",
+          "type" : {
+            "name" : "FwOpcodeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "response",
+          "type" : {
+            "name" : "Fw.CmdResponse",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "pcs",
+          "type" : {
+            "name" : "Svc.WasmSequencer.PcBacktrace",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537892,
+      "format" : "Command (opcode {}) completed with error {} at {}",
+      "annotation" : "A command sent by the sequence completed with an error. `pcs` is the guest call\nstack at the command, innermost first, padded with zeros past the outermost frame."
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceBacktrace",
+      "severity" : "DIAGNOSTIC",
+      "formalParams" : [
+        {
+          "name" : "hostFunction",
+          "type" : {
+            "name" : "Svc.WasmSequencer.HostFunction",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "depth",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false
+        },
+        {
+          "name" : "pcs",
+          "type" : {
+            "name" : "Svc.WasmSequencer.PcBacktrace",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537893,
+      "format" : "Backtrace at host function {} (depth {}): {}",
+      "annotation" : "The guest call stack at a telemetry or parameter host call, for tracing a\nsequence's reads. `depth` is the full stack depth; only the innermost\nBACKTRACE_DEPTH PCs are carried in `pcs` and the rest of the array is zero.\nFaults carry their call stack in their own event (SequenceTrapped,\nSequencePanic, SequenceHostFailure) instead.\nEmitted only while the READ_BACKTRACE_ENABLED parameter is set, once per read."
+    },
+    {
+      "name" : "Operational.collectSeq.SequencePaused",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+      ],
+      "id" : 268537894,
+      "format" : "Sequence execution paused",
+      "annotation" : "Execution was paused at a breakpoint"
+    },
+    {
+      "name" : "Operational.collectSeq.SequenceNotRunning",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+      ],
+      "id" : 268537895,
+      "format" : "Sequence cannot continue when interpreter is not running",
+      "annotation" : "No sequence is running so we cannot continue from a pause"
+    },
+    {
+      "name" : "Operational.collectSeq.SleepDurationTooLarge",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "host_function",
+          "type" : {
+            "name" : "Svc.WasmSequencer.HostFunction",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "micros",
+          "type" : {
+            "name" : "U64",
+            "kind" : "integer",
+            "size" : 64,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537896,
+      "format" : "Host function {} requested a sleep of {} us that overflows the host timer",
+      "annotation" : "The guest requested a sleep whose duration (in microseconds) does not fit the\nhost timer representation (its whole-seconds part overflows U32)"
+    },
+    {
+      "name" : "Operational.collectSeq.HostFunctionInvalidId",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "host_function",
+          "type" : {
+            "name" : "Svc.WasmSequencer.HostFunction",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "id",
+          "type" : {
+            "name" : "I64",
+            "kind" : "integer",
+            "size" : 64,
+            "signed" : true
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537897,
+      "format" : "Host function {} requested id {} outside representable id range",
+      "annotation" : "A guest host function supplied a 64-bit id (telemetry channel or parameter\nid) that does not fit in the narrower id type used by the framework. Casting\nit directly would silently alias a different, valid id, so the request is\nrejected rather than truncated."
+    },
+    {
+      "name" : "Operational.collectSeq.CmdResponseFromOldSequence",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "opcode",
+          "type" : {
+            "name" : "FwOpcodeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "response",
+          "type" : {
+            "name" : "Fw.CmdResponse",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "oldSequenceIdx",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false
+        },
+        {
+          "name" : "currentSequenceIdx",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537898,
+      "format" : "Command response (opcode {}, response {}) was from a previous sequence (old idx {}, current idx {})",
+      "annotation" : "A command response arrived carrying a context (cmdUid) from a previous\nsequence run. Reported (not failed) because a late reply after CANCEL is nominal."
+    },
+    {
+      "name" : "Operational.collectSeq.WrongCmdResponseIndex",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "opcode",
+          "type" : {
+            "name" : "FwOpcodeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "response",
+          "type" : {
+            "name" : "Fw.CmdResponse",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "actualCmdIdx",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false
+        },
+        {
+          "name" : "expectedCmdIdx",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537899,
+      "format" : "Command response (opcode {}, response {}) was for a different command instance (actual idx {}, expected {})",
+      "annotation" : "A command response arrived for the correct opcode from this sequence, but for a\ndifferent dispatch instance than the one currently being awaited."
+    },
+    {
+      "name" : "Operational.collectSeq.InvalidModuleEntrypoint",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "moduleIdx",
+          "type" : {
+            "name" : "Svc.WasmSequencer.ModuleIdx",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "Svc.WasmSequencer.Status",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537900,
+      "format" : "Module at index {} does not have a valid 'main' entrypoint: {}"
+    },
+    {
+      "name" : "Operational.collectSeq.LogWarningHi",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "msg",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 128
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537901,
+      "format" : "{}",
+      "annotation" : "A WARNING_HI event emitted by the guest program"
+    },
+    {
+      "name" : "Operational.collectSeq.LogWarningLo",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "msg",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 128
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537902,
+      "format" : "{}",
+      "annotation" : "A WARNING_LO event emitted by the guest program"
+    },
+    {
+      "name" : "Operational.collectSeq.LogActivityHi",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "msg",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 128
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537903,
+      "format" : "{}",
+      "annotation" : "An ACTIVITY_HI event emitted by the guest program"
+    },
+    {
+      "name" : "Operational.collectSeq.LogActivityLo",
+      "severity" : "ACTIVITY_LO",
+      "formalParams" : [
+        {
+          "name" : "msg",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 128
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537904,
+      "format" : "{}",
+      "annotation" : "An ACTIVITY_LO event emitted by the guest program"
+    },
+    {
+      "name" : "Operational.collectSeq.LogDiagnostic",
+      "severity" : "DIAGNOSTIC",
+      "formalParams" : [
+        {
+          "name" : "msg",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 128
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268537905,
+      "format" : "{}",
+      "annotation" : "A DIAGNOSTIC event emitted by the guest program"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableLoaded",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "rows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541952,
+      "format" : "Loaded sequence schedule table {}: {} rows",
+      "annotation" : "Table loaded"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableFileMissing",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541953,
+      "format" : "Sequence schedule table {} not found: table is empty",
+      "annotation" : "Table file not found at the start-up load: the table is empty"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableFileRowsDropped",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "fileRows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "tableRows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541954,
+      "format" : "Sequence schedule table {} holds {} rows: only {} loaded",
+      "annotation" : "Table file holds more rows than the table; the rows that fit were loaded"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableLoadFailed",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Svc.SeqScheduler.LoadFailure",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541955,
+      "format" : "Failed to load sequence schedule table {}: {}",
+      "annotation" : "Table load failed"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableSaved",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "rows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541956,
+      "format" : "Saved sequence schedule table {}: {} rows",
+      "annotation" : "Table saved"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableSaveFailed",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Svc.SeqScheduler.SaveFailure",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541957,
+      "format" : "Failed to save sequence schedule table {}: {}",
+      "annotation" : "Table save failed"
+    },
+    {
+      "name" : "Operational.collectScheduler.SeqRun",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541958,
+      "format" : "Row {} ran sequence {}",
+      "annotation" : "Sequence of a row run"
+    },
+    {
+      "name" : "Operational.collectScheduler.SeqCompleted",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "response",
+          "type" : {
+            "name" : "Fw.CmdResponse",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541959,
+      "format" : "Row {} sequence completed: {}",
+      "annotation" : "Sequence of a row completed"
+    },
+    {
+      "name" : "Operational.collectScheduler.SeqCancelled",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "cancelledRow",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541960,
+      "format" : "Row {} sequence cancelled for row {}",
+      "annotation" : "Cancel of a running sequence sent for a due CANCEL_RUNNING row"
+    },
+    {
+      "name" : "Operational.collectScheduler.SeqDoneUnexpected",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "response",
+          "type" : {
+            "name" : "Fw.CmdResponse",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541961,
+      "format" : "Completion report with no sequence running: {}",
+      "annotation" : "Completion report received while no sequence run by this component is running"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowSkippedBusy",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "runningRow",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541962,
+      "format" : "Row {} skipped: row {} sequence running",
+      "annotation" : "SKIP_WHEN_RUNNING row came due while a sequence was running"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowSkippedByCancel",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "cancelRow",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541963,
+      "format" : "Row {} skipped: row {} due after it cancels",
+      "annotation" : "Due row skipped because a CANCEL_RUNNING row came due after it"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowLate",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541964,
+      "format" : "Row {} skipped: found past its due time",
+      "annotation" : "Row found late and skipped; not emitted on the first tick handled after a table load"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowSkippedDisabled",
+      "severity" : "ACTIVITY_LO",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "cause",
+          "type" : {
+            "name" : "Svc.SeqScheduler.SkipCause",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541965,
+      "format" : "Row {} skipped: {}",
+      "annotation" : "Time of a disabled row passed; not emitted on the first tick handled after a table load"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowSkipsNotReported",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541966,
+      "format" : "{} more rows skipped without an event each",
+      "annotation" : "Rows were skipped on one tick or by one disable command beyond the rows that each got an event"
+    },
+    {
+      "name" : "Operational.collectScheduler.TimeBaseNotRecorded",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "timeBase",
+          "type" : {
+            "name" : "TimeBase",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541967,
+      "format" : "Time base {} not recorded: record full",
+      "annotation" : "A reported time base was not recorded: SeqSchedulerTimeBases bases are already recorded\nThrottle is cleared at each successful load",
+      "throttle" : {
+        "count" : 8,
+        "every" : null
+      }
+    },
+    {
+      "name" : "Operational.collectScheduler.RowEnabledSet",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "enabled",
+          "type" : {
+            "name" : "Fw.Enabled",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541968,
+      "format" : "Row {} enabled flag set to {}",
+      "annotation" : "Row enabled flag set"
+    },
+    {
+      "name" : "Operational.collectScheduler.SeqEnabledSet",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "enabled",
+          "type" : {
+            "name" : "Fw.Enabled",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "rows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541969,
+      "format" : "Sequence {} enabled flag set to {} in {} rows",
+      "annotation" : "Rows holding a sequence file enabled or disabled"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowSet",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "time",
+          "type" : {
+            "name" : "Fw.TimeValue",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "mode",
+          "type" : {
+            "name" : "Svc.SeqScheduler.TimeMode",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "busyPolicy",
+          "type" : {
+            "name" : "Svc.SeqScheduler.BusyPolicy",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541970,
+      "format" : "Row {} set: time {} mode {} sequence {} busy policy {}",
+      "annotation" : "Row set and enabled"
+    },
+    {
+      "name" : "Operational.collectScheduler.CmdRejected",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "opCode",
+          "type" : {
+            "name" : "FwOpcodeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Svc.SeqScheduler.CmdRejection",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541971,
+      "format" : "Command {} rejected: {}",
+      "annotation" : "Command rejected"
+    },
+    {
+      "name" : "Operational.collectScheduler.ActiveRow",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "timeDue",
+          "type" : {
+            "name" : "Fw.TimeValue",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541972,
+      "format" : "Row {} is next, due at {}: sequence {}",
+      "annotation" : "The next-due row, reported on command"
+    },
+    {
+      "name" : "Operational.collectScheduler.NoActiveRow",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+      ],
+      "id" : 268541973,
+      "format" : "No row is upcoming",
+      "annotation" : "No row is upcoming, reported on command"
+    },
+    {
+      "name" : "Operational.collectScheduler.EnabledSet",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "enabled",
+          "type" : {
+            "name" : "Fw.Enabled",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541974,
+      "format" : "Sequence scheduler enabled flag set to {}",
+      "annotation" : "Component enabled or disabled"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableDumped",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+      ],
+      "id" : 268541975,
+      "format" : "Table data product sent",
+      "annotation" : "Table data product sent"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableDumpTruncated",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "rowsSent",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "rows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541976,
+      "format" : "Table data product holds {} of {} rows",
+      "annotation" : "The product container filled before the last row; the rows that fit were sent"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableDumpFailed",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+      ],
+      "id" : 268541977,
+      "format" : "No buffer granted for the table data product",
+      "annotation" : "No buffer granted for the table data product"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableCleared",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "rows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541978,
+      "format" : "Table cleared: {} rows emptied",
+      "annotation" : "Every row of the table in memory made empty"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableValidated",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "rows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541979,
+      "format" : "Table file {} is valid: {} rows",
+      "annotation" : "The table file and the sequence files it names passed validation"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableValidationFailed",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Svc.SeqScheduler.LoadFailure",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541980,
+      "format" : "Table file {} is not valid: {}",
+      "annotation" : "Validation: the table file fails a check of a load"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableValidationRowsOver",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "fileRows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "tableRows",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541981,
+      "format" : "Table file {} is not valid: it holds {} rows, the table {}",
+      "annotation" : "Validation: the table file holds more rows than the table"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableValidationSeqFileNotOpened",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "row",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "fileName",
+          "type" : {
+            "name" : "string",
+            "kind" : "string",
+            "size" : 240
+          },
+          "ref" : false
+        },
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "Os.FileStatus",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541982,
+      "format" : "Table file is not valid: sequence file of row {} cannot be opened: {} ({})",
+      "annotation" : "Validation: the sequence file of a row cannot be opened for reading; at most four per command"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableValidationSeqFilesNotReported",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268541983,
+      "format" : "{} more rows with a sequence file that cannot be opened",
+      "annotation" : "Validation: rows with a sequence file that cannot be opened, beyond those that each got an event"
+    },
+    {
+      "name" : "Operational.bootCounter.BootCounted",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Starts counted, this one included"
+        },
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "Operational.BootCountStatus",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Result of counting it in the file"
+        }
+      ],
+      "id" : 268546048,
+      "format" : "Start {} counted: {}",
+      "annotation" : "The start was counted"
+    },
+    {
+      "name" : "Operational.bootCounter.BootCountNotStored",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Count reported for this start"
+        },
+        {
+          "name" : "status",
+          "type" : {
+            "name" : "Operational.BootCountStatus",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Reason"
+        }
+      ],
+      "id" : 268546049,
+      "format" : "Start {} not stored: {}",
+      "annotation" : "The start was not counted in the file"
     },
     {
       "name" : "Bmp280.bmpManager.PressureOversamplingUpdated",
@@ -28307,6 +31383,40 @@
       "annotation" : "System's CPU Percentage"
     },
     {
+      "name" : "Operational.comStub.Link",
+      "type" : {
+        "name" : "Operational.LinkState",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268521472,
+      "telemetryUpdate" : "always",
+      "annotation" : "State of the downlink"
+    },
+    {
+      "name" : "Operational.comStub.FramesRefused",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268521473,
+      "telemetryUpdate" : "always",
+      "annotation" : "Frames refused since start-up because the downlink was closed"
+    },
+    {
+      "name" : "Operational.comStub.FramesFailed",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268521474,
+      "telemetryUpdate" : "always",
+      "annotation" : "Frames the driver failed to send since start-up"
+    },
+    {
       "name" : "Operational.sensorDataProducer.DpActive",
       "type" : {
         "name" : "bool",
@@ -28316,6 +31426,242 @@
       "id" : 268533760,
       "telemetryUpdate" : "always",
       "annotation" : "Whether sensor data is being serialized into data products"
+    },
+    {
+      "name" : "Operational.collectSeq.ControllerState",
+      "type" : {
+        "name" : "Svc.WasmSequencer.ControllerStateMachine.State",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268537856,
+      "telemetryUpdate" : "on change",
+      "annotation" : "Current executing state of the sequencer controller"
+    },
+    {
+      "name" : "Operational.collectSeq.InterpreterState",
+      "type" : {
+        "name" : "Svc.WasmSequencer.InterpreterStateMachine.State",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268537857,
+      "telemetryUpdate" : "on change",
+      "annotation" : "Current executing state of the WebAssembly interpreter engine"
+    },
+    {
+      "name" : "Operational.collectSeq.SequencesSucceeded",
+      "type" : {
+        "name" : "U64",
+        "kind" : "integer",
+        "size" : 64,
+        "signed" : false
+      },
+      "id" : 268537858,
+      "telemetryUpdate" : "on change",
+      "annotation" : "Sequences successfully completed"
+    },
+    {
+      "name" : "Operational.collectSeq.SequencesFailed",
+      "type" : {
+        "name" : "U64",
+        "kind" : "integer",
+        "size" : 64,
+        "signed" : false
+      },
+      "id" : 268537859,
+      "telemetryUpdate" : "on change",
+      "annotation" : "Sequences that failed to validate or execute"
+    },
+    {
+      "name" : "Operational.collectSeq.SequencesCancelled",
+      "type" : {
+        "name" : "U64",
+        "kind" : "integer",
+        "size" : 64,
+        "signed" : false
+      },
+      "id" : 268537860,
+      "telemetryUpdate" : "on change",
+      "annotation" : "Sequences that were cancelled"
+    },
+    {
+      "name" : "Operational.collectSeq.CommandsDispatched",
+      "type" : {
+        "name" : "U64",
+        "kind" : "integer",
+        "size" : 64,
+        "signed" : false
+      },
+      "id" : 268537861,
+      "telemetryUpdate" : "on change",
+      "annotation" : "Commands dispatched total"
+    },
+    {
+      "name" : "Operational.collectSeq.CommandsFailed",
+      "type" : {
+        "name" : "U64",
+        "kind" : "integer",
+        "size" : 64,
+        "signed" : false
+      },
+      "id" : 268537862,
+      "telemetryUpdate" : "on change",
+      "annotation" : "Number of commands that failed"
+    },
+    {
+      "name" : "Operational.collectSeq.LastTrapReason",
+      "type" : {
+        "name" : "Svc.WasmSequencer.TrapReason",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268537863,
+      "telemetryUpdate" : "on change",
+      "annotation" : "Reason last sequence trapped"
+    },
+    {
+      "name" : "Operational.collectSeq.SeqName",
+      "type" : {
+        "name" : "string",
+        "kind" : "string",
+        "size" : 240
+      },
+      "id" : 268537864,
+      "telemetryUpdate" : "on change",
+      "annotation" : "Currently running sequence name.\nWhen a module is loaded under an empty name (`RUN`, or `LOAD` with no name) the\nname is the filename without `.wasm`; otherwise it is the module name provided to `LOAD`"
+    },
+    {
+      "name" : "Operational.collectScheduler.NextRow",
+      "type" : {
+        "name" : "FwSizeType",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268541952,
+      "telemetryUpdate" : "always",
+      "annotation" : "Index of the soonest upcoming row; the table row count when none"
+    },
+    {
+      "name" : "Operational.collectScheduler.NextTimeDue",
+      "type" : {
+        "name" : "Fw.TimeValue",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268541953,
+      "telemetryUpdate" : "always",
+      "annotation" : "Time due of that row"
+    },
+    {
+      "name" : "Operational.collectScheduler.TableLoaded",
+      "type" : {
+        "name" : "bool",
+        "kind" : "bool",
+        "size" : 8
+      },
+      "id" : 268541954,
+      "telemetryUpdate" : "always",
+      "annotation" : "A table load has succeeded, with or without a file; unchanged by a failed load command, CLEAR_TABLE and VALIDATE_TABLE"
+    },
+    {
+      "name" : "Operational.collectScheduler.Enabled",
+      "type" : {
+        "name" : "Fw.Enabled",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268541955,
+      "telemetryUpdate" : "always",
+      "annotation" : "The component is enabled"
+    },
+    {
+      "name" : "Operational.collectScheduler.LastExecutedRow",
+      "type" : {
+        "name" : "FwSizeType",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268541956,
+      "telemetryUpdate" : "always",
+      "annotation" : "Row whose sequence was last reported complete; not written until there is one"
+    },
+    {
+      "name" : "Operational.collectScheduler.RunningRow",
+      "type" : {
+        "name" : "FwSizeType",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268541957,
+      "telemetryUpdate" : "always",
+      "annotation" : "Row whose sequence is running or being cancelled; the table row count when none"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowsWaiting",
+      "type" : {
+        "name" : "FwSizeType",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268541958,
+      "telemetryUpdate" : "always",
+      "annotation" : "Count of due rows waiting for the running sequence to be reported complete"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowsPending",
+      "type" : {
+        "name" : "FwSizeType",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268541959,
+      "telemetryUpdate" : "always",
+      "annotation" : "Count of PENDING rows that are not empty"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowsExecuted",
+      "type" : {
+        "name" : "FwSizeType",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268541960,
+      "telemetryUpdate" : "always",
+      "annotation" : "Count of EXECUTED rows"
+    },
+    {
+      "name" : "Operational.collectScheduler.RowsSkipped",
+      "type" : {
+        "name" : "FwSizeType",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268541961,
+      "telemetryUpdate" : "always",
+      "annotation" : "Count of SKIPPED rows"
+    },
+    {
+      "name" : "Operational.bootCounter.BootCount",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268546048,
+      "telemetryUpdate" : "always",
+      "annotation" : "Starts counted, this one included"
+    },
+    {
+      "name" : "Operational.bootCounter.Status",
+      "type" : {
+        "name" : "Operational.BootCountStatus",
+        "kind" : "qualifiedIdentifier"
+      },
+      "id" : 268546049,
+      "telemetryUpdate" : "always",
+      "annotation" : "Result of counting this start in the file"
+    },
+    {
+      "name" : "Operational.bootCounter.StartTime",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268546050,
+      "telemetryUpdate" : "always",
+      "annotation" : "Time of the first run after this start, in seconds: differs at each start, with or without the file"
     },
     {
       "name" : "Bmp280.bmpManager.Reading",
@@ -28572,6 +31918,16 @@
       "annotation" : "Record holding one IMU sample"
     },
     {
+      "name" : "Operational.collectScheduler.RowRecord",
+      "type" : {
+        "name" : "Svc.SeqScheduler.RowStatus",
+        "kind" : "qualifiedIdentifier"
+      },
+      "array" : false,
+      "id" : 268541952,
+      "annotation" : "One row of the current table; one record per row, in index order"
+    },
+    {
       "name" : "RpiCamera.rpiCameraManager.ImageInfoRecord",
       "type" : {
         "name" : "RpiCamera.ImageInfo",
@@ -28632,6 +31988,12 @@
       "annotation" : "Container accumulating BMP and IMU records"
     },
     {
+      "name" : "Operational.collectScheduler.TableContainer",
+      "id" : 268541952,
+      "defaultPriority" : 10,
+      "annotation" : "Container of the current table"
+    },
+    {
       "name" : "RpiCamera.rpiCameraManager.Image",
       "id" : 3506442240,
       "defaultPriority" : 10,
@@ -28656,8 +32018,11 @@
             "Operational.wasmSeq2.SequencesCancelled",
             "Operational.wasmSeq2.CommandsDispatched",
             "Operational.schedulerSeq.SequencesSucceeded",
+            "Operational.collectSeq.SequencesSucceeded",
             "Operational.schedulerSeq.SequencesCancelled",
-            "Operational.schedulerSeq.CommandsDispatched"
+            "Operational.collectSeq.SequencesCancelled",
+            "Operational.schedulerSeq.CommandsDispatched",
+            "Operational.collectSeq.CommandsDispatched"
           ],
           "annotation" : "Sequence counts of the dispatcher and the three sequencers"
         },
@@ -28684,12 +32049,22 @@
           "annotation" : "Name of the sequence last run by the second pooled sequencer"
         },
         {
+          "name" : "CollectSeqName",
+          "id" : 20,
+          "group" : 3,
+          "members" : [
+            "Operational.collectSeq.SeqName"
+          ],
+          "annotation" : "Name of the sequence last run by the collection scheduler's sequencer"
+        },
+        {
           "name" : "Errors",
           "id" : 1,
           "group" : 1,
           "members" : [
             "CdhCore.cmdDisp.CommandErrors",
             "CdhCore.cmdDisp.CommandsDropped",
+            "Operational.comStub.FramesFailed",
             "CdhCore.events.EventsDropped",
             "CdhCore.health.PingLateWarnings",
             "Operational.rateGroup_10Hz.RgCycleSlips",
@@ -28711,6 +32086,7 @@
             "RpiCamera.rpiCameraManager.CaptureFailures",
             "Operational.seqDispatcher.errorCount",
             "Operational.seqScheduler.RowsSkipped",
+            "Operational.collectScheduler.RowsSkipped",
             "Operational.wasmSeq1.SequencesFailed",
             "Operational.wasmSeq1.CommandsFailed",
             "Operational.wasmSeq1.LastTrapReason",
@@ -28718,8 +32094,11 @@
             "Operational.wasmSeq2.CommandsFailed",
             "Operational.wasmSeq2.LastTrapReason",
             "Operational.schedulerSeq.SequencesFailed",
+            "Operational.collectSeq.SequencesFailed",
             "Operational.schedulerSeq.CommandsFailed",
-            "Operational.schedulerSeq.LastTrapReason"
+            "Operational.collectSeq.CommandsFailed",
+            "Operational.schedulerSeq.LastTrapReason",
+            "Operational.collectSeq.LastTrapReason"
           ],
           "annotation" : "Error and drop counts of every service"
         },
@@ -28729,10 +32108,15 @@
           "group" : 2,
           "members" : [
             "Operational.seqScheduler.NextRow",
+            "Operational.collectScheduler.NextRow",
             "Operational.seqScheduler.NextTimeDue",
+            "Operational.collectScheduler.NextTimeDue",
             "Operational.seqScheduler.LastExecutedRow",
+            "Operational.collectScheduler.LastExecutedRow",
             "Operational.seqScheduler.RowsWaiting",
-            "Operational.seqScheduler.RowsPending"
+            "Operational.collectScheduler.RowsWaiting",
+            "Operational.seqScheduler.RowsPending",
+            "Operational.collectScheduler.RowsPending"
           ],
           "annotation" : "Sequence scheduler table position"
         },
@@ -28922,18 +32306,29 @@
           "id" : 4,
           "group" : 1,
           "members" : [
+            "Operational.bootCounter.BootCount",
+            "Operational.bootCounter.Status",
+            "Operational.bootCounter.StartTime",
             "CdhCore.cmdDisp.CommandsDispatched",
+            "Operational.comStub.Link",
+            "Operational.comStub.FramesRefused",
             "Operational.seqDispatcher.sequencersAvailable",
             "Operational.wasmSeq1.ControllerState",
             "Operational.wasmSeq1.InterpreterState",
             "Operational.wasmSeq2.ControllerState",
             "Operational.wasmSeq2.InterpreterState",
             "Operational.schedulerSeq.ControllerState",
+            "Operational.collectSeq.ControllerState",
             "Operational.schedulerSeq.InterpreterState",
+            "Operational.collectSeq.InterpreterState",
             "Operational.seqScheduler.Enabled",
+            "Operational.collectScheduler.Enabled",
             "Operational.seqScheduler.TableLoaded",
+            "Operational.collectScheduler.TableLoaded",
             "Operational.seqScheduler.RunningRow",
+            "Operational.collectScheduler.RunningRow",
             "Operational.seqScheduler.RowsExecuted",
+            "Operational.collectScheduler.RowsExecuted",
             "RpiCamera.rpiCameraManager.ImagesCaptured",
             "Operational.eventLoggerDp.LoggingEnabled",
             "Operational.tlmLoggerDp.LoggingEnabled",

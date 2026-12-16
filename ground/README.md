@@ -51,6 +51,7 @@ Every command below takes `--yamcs <host:port>` (default `localhost:8090`) befor
 | `events [count]` | Prints the latest events |
 | `tlm <substring> ...` | Prints the current value of the matching channels |
 | `uplink <file> <destination> [--reliable] [--timeout <s>]` | Uplinks a file by CFDP, class 1 or class 2. Waits for the transfer to end: by default 120 s and 1 s for each 200 bytes, which covers the 4 kbit/s uplink of `moon.yml` |
+| `plan-morning --plan <pass plan> --day <YYYY-MM-DD> -o <morning.rs> [--days 3] [--collect-at HH:MM ...] [--state ops-tables.json]` | Writes the source of the morning sequence from the pass plan of `fprime-link-emulator-plan` and the ground copy of both scheduler tables, and records the rows in that copy. See "Passes and collection runs" in the project README |
 | `dp-list [substring]` | Lists the files the deployment has downlinked |
 | `dp-fetch [names ...] [--output dir] [--dictionary d] [--jpeg]` | Downloads data products, checks their hashes, and decodes them |
 | `dp-check <file.fdp> ... [--dictionary d] [--jpeg]` | The same checks on local files |

@@ -9,6 +9,7 @@
 # CdhCoreTlmConfig: CdhCore.tlmSend is Svc.TlmPacketizer instead of Svc.TlmChan.
 # DpCatalogCfg: DP_MAX_FILES raised from 127 to 4096 for three days of products.
 # TlmPacketizerCfg: rates of the telemetry groups in the realtime and recorded sections.
+# TlmPacketizerCfg.hpp: MAX_PACKETIZER_CHANNELS raised from 200 to 256 for the channels of the second scheduler and sequencer.
 ####
 register_fprime_config(
     CONFIGURATION_OVERRIDES
@@ -19,5 +20,6 @@ register_fprime_config(
         "${CMAKE_CURRENT_LIST_DIR}/AcConstants.fpp"
         "${CMAKE_CURRENT_LIST_DIR}/FpConstants.fpp"
         "${CMAKE_CURRENT_LIST_DIR}/TlmPacketizerCfg.fpp"
+        "${CMAKE_CURRENT_LIST_DIR}/TlmPacketizerCfg.hpp"
     INTERFACE
 )

@@ -12,8 +12,10 @@ HARDWARE = os.environ.get("OPERATIONAL_HARDWARE") == "1"
 # Command string arguments hold FW_CMD_STRING_MAX_SIZE (200) characters
 WASM = os.environ.get("OPERATIONAL_WASM", "checkout.wasm")
 WAIT_WASM = os.environ.get("OPERATIONAL_WAIT_WASM", "wait.wasm")
+# Path of a morning.wasm written for this run by test/int/compressed_pass.sh; the pass test is skipped without it
+MORNING_WASM = os.environ.get("OPERATIONAL_MORNING_WASM")
 # Row of the seqScheduler table the scheduler test writes: the last one
-SCHEDULER_ROW = 31
+SCHEDULER_ROW = 63
 # Time base of the deployment's time source (Svc.PosixTime)
 TIME_BASE = "TB_WORKSTATION_TIME"
 # Packet Version of Top/OperationalPackets.fppi
@@ -61,6 +63,16 @@ def test_telemetry(fprime_test_api):
     fprime_test_api.clear_histories()
     command(fprime_test_api, "CdhCore.cmdDisp.CMD_NO_OP")
     fprime_test_api.assert_telemetry("CdhCore.cmdDisp.CommandsDispatched", timeout=TIMEOUT_S)
+
+
+def test_boot_count(fprime_test_api):
+    """The start count is in the realtime Liveness packet, with the status of its file"""
+    count = fprime_test_api.assert_telemetry("Operational.bootCounter.BootCount", timeout=TIMEOUT_S).get_val()
+    assert count >= 1
+    status = fprime_test_api.assert_telemetry("Operational.bootCounter.Status", timeout=TIMEOUT_S).get_val()
+    assert status in ("OK", "NEW_FILE")
+    started = fprime_test_api.assert_telemetry("Operational.bootCounter.StartTime", timeout=TIMEOUT_S).get_val()
+    assert 0 < started <= time.time()
 
 
 @pytest.mark.parametrize("logger, priority", [("eventLoggerDp", 5), ("tlmLoggerDp", 20)])
@@ -171,6 +183,68 @@ def test_seq_scheduler(fprime_test_api):
     completed = fprime_test_api.assert_event("Operational.seqScheduler.SeqCompleted", timeout=TIMEOUT_S)
     assert "completed: OK" in completed.get_display_text()
     command(fprime_test_api, "Operational.seqScheduler.SET_ROW_ENABLED", [SCHEDULER_ROW, "DISABLED"])
+
+
+@pytest.mark.skipif(MORNING_WASM is None, reason="OPERATIONAL_MORNING_WASM is not set")
+def test_morning_sequence_schedules_a_pass(fprime_test_api):
+    """The morning sequence writes the rows of a pass and of a collection run; the pass opens the link, starts the
+    catalog, stops it and closes the link, and what was queued while closed arrives at the next opening"""
+    # startup.wasm builds the catalog on a run with the table of the deployment; this run may have none
+    fprime_test_api.send_command("DataProducts.dpCat.BUILD_CATALOG")
+    time.sleep(3)
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("Operational.comStub.SET_LINK", ["CLOSED"])
+    time.sleep(3)
+    fprime_test_api.clear_histories()
+    # Upload is by CFDP in operations; here the file is already on board. Run by ground command.
+    fprime_test_api.send_command("Operational.seqDispatcher.RUN", [MORNING_WASM, "NO_BLOCK"])
+    # Nothing comes down until the start row opens the link; then the events queued since arrive in order
+    fprime_test_api.assert_event_sequence(
+        [
+            "Operational.seqScheduler.TableSaved",
+            "Operational.seqScheduler.SeqRun",
+            "Operational.comStub.LinkOpened",
+            "DataProducts.dpCat.CatalogXmitRangeStarted",
+            "Operational.seqScheduler.SeqCompleted",
+        ],
+        timeout=150,
+    )
+    fprime_test_api.assert_event("Operational.collectScheduler.TableSaved", start=0, timeout=1)
+    fprime_test_api.assert_event("Operational.collectScheduler.SeqRun", start=0, timeout=120)
+    fprime_test_api.send_command("Operational.collectSeq.CANCEL")
+    # The end row: the catalog stops and, 60 s later, the link closes. LinkClosed itself is in the refused frame
+    fprime_test_api.clear_histories()
+    fprime_test_api.assert_event("Operational.seqScheduler.SeqRun", timeout=120)
+    time.sleep(75)
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("CdhCore.cmdDisp.CMD_NO_OP")
+    assert fprime_test_api.await_event("CdhCore.cmdDisp.NoOpReceived", timeout=5) is None
+    # A product written after the pass: the event recorder closes its container. It must wait for the next pass
+    # (a container just started may be empty, so a second one is started, filled by a no-op and closed)
+    for name, args in (("StopComDp", []), ("StartComDp", [100, 5]), ("StopComDp", [])):
+        fprime_test_api.send_command(f"Operational.eventLoggerDp.{name}", args)
+        fprime_test_api.send_command("CdhCore.cmdDisp.CMD_NO_OP")
+        time.sleep(3)
+    time.sleep(5)
+    fprime_test_api.send_command("Operational.comStub.SET_LINK", ["OPEN"])
+    fprime_test_api.assert_event_sequence(
+        ["CdhCore.cmdDisp.NoOpReceived", "DataProducts.dpWriter.FileWritten", "Operational.comStub.LinkOpened"],
+        timeout=TIMEOUT_S,
+    )
+    time.sleep(5)
+    names = [event.get_template().get_full_name() for event in fprime_test_api.get_event_test_history().retrieve()]
+    for name in ("DataProducts.dpCat.SendingProduct", "DataProducts.dpCat.CatalogXmitRangeStarted"):
+        assert name not in names, "the catalog restarted with the link closed"
+    command(fprime_test_api, "Operational.eventLoggerDp.StartComDp", [100, 5])
+    # The next pass starts the catalog: it is not already sending. The GDS has no CFDP entity, so the file
+    # itself does not complete here; the bench run shows that
+    # (the first file of the pass failed for that reason and the catalog halted; it is built again)
+    command(fprime_test_api, "DataProducts.dpCat.BUILD_CATALOG")
+    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", timeout=TIMEOUT_S)
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "DataProducts.dpCat.START_XMIT_CATALOG", ["NO_WAIT", "False"])
+    fprime_test_api.assert_event("DataProducts.dpCat.SendingProduct", timeout=TIMEOUT_S)
+    command(fprime_test_api, "DataProducts.dpCat.STOP_XMIT_CATALOG")
 
 
 @hardware

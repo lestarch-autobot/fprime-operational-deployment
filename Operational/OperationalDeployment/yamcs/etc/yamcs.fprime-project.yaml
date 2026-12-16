@@ -81,6 +81,9 @@ services:
       eofAckTimeout: 10000       # ms; the round trip is 2.4 s
       nakTimeout: 10000          # ms
       inactivityTimeout: 30000   # ms
+      # Svc.Ccsds.CfdpManager numbers its transactions from 1 again after a restart (deployment issue 10), and YAMCS
+      # ignores a number it finished within this time (default 600000): the first files after a restart were lost
+      pendingAfterCompletion: 30000   # ms
       
 dataLinks:
   - name: UDP_TM_IN

@@ -1,0 +1,318 @@
+"""Scheduling of flight activity from the pass plan of fprime-link-emulator.
+
+The ground keeps a copy of both scheduler tables of the deployment (the pass scheduler `seqScheduler` and the
+collection scheduler `collectScheduler`) in a state file. Each morning it writes the source of the morning sequence
+from that copy: one `SET_ROW` per row of the coming days, at a row index chosen on the ground, and a `SAVE_TABLE`
+of each scheduler at the end. Flight software cannot tell a sequence which rows are free, so the copy on the ground
+is the only record of them; `DUMP_TABLE` is the check against it.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import yaml
+
+STATE_VERSION = 1
+# Rows of each table (instances.fpp) and the rows the ground never rewrites
+TABLES = {
+    "pass": {"scheduler": "seqScheduler", "rows": 64, "reserved": 1},
+    "collect": {"scheduler": "collectScheduler", "rows": 16, "reserved": 0},
+}
+PASS_KINDS = ("morning", "short", "evening")
+# A pass name is written into the source of the morning sequence
+NAME = re.compile(r"[A-Za-z0-9._-]{1,64}")
+# Sequence run at the start of a pass, by kind. The morning pass sends no stored data
+START_SEQUENCE = {"morning": "pass_open.wasm", "short": "pass_start.wasm", "evening": "pass_start.wasm"}
+END_SEQUENCE = "pass_end.wasm"
+COLLECT_SEQUENCE = "timelapse.wasm"
+# pass_end.wasm waits this long between the catalog stop and the closing of the link
+PASS_END_DRAIN_S = 60
+
+
+class PlanError(Exception):
+    """A pass plan, state file or request that gives no valid morning sequence"""
+
+
+@dataclass(frozen=True)
+class Timing:
+    """Margins between the pass plan and the rows of the flight tables, in seconds."""
+
+    start_delay_s: int = 5  # the link is opened this long after the pass starts
+    end_lead_s: int = 90  # the end sequence starts this long before the pass ends
+    not_before_s: int = 120  # a row due sooner than this after the morning sequence runs is not written
+
+    def __post_init__(self) -> None:
+        if self.start_delay_s < 0 or self.not_before_s < 0:
+            raise PlanError("start_delay_s and not_before_s must not be negative")
+        if self.end_lead_s <= PASS_END_DRAIN_S:
+            raise PlanError(f"end_lead_s must be above the {PASS_END_DRAIN_S} s the end sequence waits")
+
+
+@dataclass(frozen=True)
+class Activity:
+    """One row the flight tables must hold."""
+
+    table: str
+    name: str  # unique and stable: a rerun finds its row by it
+    due: int  # seconds of the Unix epoch
+    file: str
+
+
+def load_passes(path: Path) -> tuple[list[dict], ZoneInfo]:
+    """The passes of a pass plan, in order, with `start` and `end` as aware datetimes, and its time zone."""
+    document = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or document.get("pass_plan") != 1:
+        raise PlanError(f"{path}: not a pass plan of version 1")
+    passes = []
+    try:
+        zone = ZoneInfo(document["timezone"])
+        for item in document["passes"]:
+            start = dt.datetime.fromisoformat(str(item["start"]))
+            end = dt.datetime.fromisoformat(str(item["end"]))
+            if start.tzinfo is None or end.tzinfo is None or end <= start:
+                raise PlanError(f"{path}: pass {item.get('name')!r} needs start before end, with UTC offsets")
+            if item["kind"] not in PASS_KINDS:
+                raise PlanError(f"{path}: pass {item.get('name')!r} has kind {item['kind']!r}")
+            if not isinstance(item["name"], str) or not NAME.fullmatch(item["name"]):
+                raise PlanError(f"{path}: pass name {item['name']!r} is not letters, digits, '.', '_' and '-'")
+            passes.append({"name": item["name"], "kind": item["kind"], "start": start, "end": end})
+    except (KeyError, TypeError, ValueError) as error:
+        raise PlanError(f"{path}: {error}") from None
+    names = [item["name"] for item in passes]
+    if len(set(names)) != len(names):
+        raise PlanError(f"{path}: pass names are not unique")
+    passes.sort(key=lambda item: item["start"])
+    for before, after in zip(passes, passes[1:]):
+        if after["start"] < before["end"]:
+            raise PlanError(f"{path}: pass {after['name']} starts before {before['name']} ends")
+    return passes, zone
+
+
+def activities(
+    passes: list[dict],
+    zone: ZoneInfo,
+    day: dt.date,
+    days: int,
+    collect_at: list[dt.time],
+    timing: Timing,
+) -> list[Activity]:
+    """The rows of `days` days from `day`: a start and an end row per pass, and a row per collection run."""
+    last = day + dt.timedelta(days=days)
+    collect_at = sorted(set(collect_at))
+    if days * len(collect_at) > TABLES["collect"]["rows"]:
+        raise PlanError(f"{days} days of {len(collect_at)} collection runs exceed table collect")
+    wanted = []
+    for item in passes:
+        local = item["start"].astimezone(zone).date()
+        if not day <= local < last:
+            continue
+        start = int(item["start"].timestamp()) + timing.start_delay_s
+        end = int(item["end"].timestamp()) - timing.end_lead_s
+        if end <= start:
+            raise PlanError(f"pass {item['name']} is shorter than the start delay and the end lead")
+        wanted.append(Activity("pass", item["name"] + "-start", start, START_SEQUENCE[item["kind"]]))
+        wanted.append(Activity("pass", item["name"] + "-end", end, END_SEQUENCE))
+    for offset in range(days):
+        date = day + dt.timedelta(days=offset)
+        for at in collect_at:
+            due = dt.datetime.combine(date, at, tzinfo=zone)
+            if due.astimezone(dt.timezone.utc).astimezone(zone).replace(tzinfo=None) != due.replace(tzinfo=None):
+                raise PlanError(f"collection run at {at:%H:%M} does not exist on {date}: the clocks change")
+            wanted.append(
+                Activity("collect", f"{date.isoformat()}-collect-{at:%H%M}", int(due.timestamp()), COLLECT_SEQUENCE)
+            )
+    return sorted(wanted, key=lambda item: (item.table, item.due))
+
+
+def empty_state() -> dict:
+    return {"version": STATE_VERSION, "tables": {name: {} for name in TABLES}}
+
+
+def load_state(path: Path) -> dict:
+    """The ground copy of the tables: for each table, row index to {name, due, file}, and withdrawn when the row
+    is to be disabled on board."""
+    path = Path(path)
+    if not path.exists():
+        return empty_state()
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if state["version"] != STATE_VERSION or set(state["tables"]) != set(TABLES):
+            raise PlanError(f"{path}: not a state file of version {STATE_VERSION}")
+        for name, rows in state["tables"].items():
+            for index, row in rows.items():
+                if not TABLES[name]["reserved"] <= int(index) < TABLES[name]["rows"]:
+                    raise PlanError(f"{path}: row {index} is outside table {name}")
+                if not {"name", "due", "file"} <= set(row):
+                    raise PlanError(f"{path}: row {index} of table {name} is incomplete")
+    except (KeyError, TypeError, ValueError, AttributeError) as error:
+        raise PlanError(f"{path}: {error}") from None
+    return state
+
+
+def withdraw(state: dict, wanted: list[Activity], now: int, first: int, last: int) -> list[tuple[int, Activity]]:
+    """Mark as withdrawn in `state` the rows due from `first` to `last` that are still to come and are no longer
+    wanted (the plan or the collection times changed); returns every withdrawn row still to come as (row index,
+    activity) to disable on board.
+
+    A withdrawn row stays in the state until its row is given to another activity, so each sequence generated
+    before its time repeats the disable: a rerun, or a morning whose sequence never ran, loses none. Rows after
+    `last` are left alone: planning fewer days does not withdraw the later days.
+    """
+    names = {(item.table, item.name) for item in wanted}
+    gone = []
+    for name, table in state["tables"].items():
+        for index, row in table.items():
+            if max(now, first) <= row["due"] < last and (name, row["name"]) not in names:
+                row["withdrawn"] = True
+            elif (name, row["name"]) in names:
+                row.pop("withdrawn", None)  # wanted again: the row on board is not disabled
+            if row.get("withdrawn") and row["due"] >= now:
+                gone.append((int(index), Activity(name, row["name"], row["due"], row["file"])))
+    return sorted(gone, key=lambda item: (item[1].table, item[0]))
+
+
+def assign(state: dict, wanted: list[Activity], now: int, timing: Timing) -> list[tuple[int, Activity]]:
+    """Give each activity a row and record it in `state`; returns (row index, activity) in table and time order.
+
+    An activity the state already holds keeps its row, so a rerun of a morning writes the same rows. A new one
+    takes an empty row, else a withdrawn row, else the row whose time passed longest ago: the table is used as a
+    circular buffer. A row still to come and not withdrawn is never taken.
+    """
+    writes = []
+    for item in wanted:
+        if item.due < now + timing.not_before_s:
+            continue  # the scheduler skips a row found late; such a row was written on an earlier day
+        table = state["tables"][item.table]
+        limits = TABLES[item.table]
+        held = [index for index, row in table.items() if row["name"] == item.name]
+        if held:
+            index = held[0]
+        else:
+            free = [str(i) for i in range(limits["reserved"], limits["rows"]) if str(i) not in table]
+            withdrawn = sorted(int(i) for i, row in table.items() if row.get("withdrawn"))
+            past = sorted((row["due"], int(i)) for i, row in table.items() if row["due"] < now)
+            if free:
+                index = free[0]
+            elif withdrawn:
+                index = str(withdrawn[0])
+            elif past:
+                index = str(past[0][1])
+            else:
+                raise PlanError(f"table {item.table}: no free row for {item.name}; all {limits['rows']} are to come")
+        table[index] = {"name": item.name, "due": item.due, "file": item.file}
+        writes.append((int(index), item))
+    return writes
+
+
+def sequence_source(writes: list[tuple[int, Activity]], title: str, gone: list[tuple[int, Activity]] = ()) -> str:
+    """Rust source of the morning sequence: a SET_ROW_ENABLED(DISABLED) per withdrawn row, a SET_ROW per write,
+    then SAVE_TABLE of each scheduler changed."""
+    lines = [
+        f"//! Morning sequence of {title}: writes the rows of the coming days into the scheduler tables and saves",
+        "//! both tables. Generated by `fprime-operational-ground plan-morning`; do not edit.",
+        "//!",
+        "//! Flight rule: every morning sequence ends with SAVE_TABLE. SET_ROW changes the table in memory only, so",
+        "//! without the save a restart loses the passes.",
+        "",
+        "#![no_std]",
+        "#![no_main]",
+        "",
+        "use operational_sequences::*;",
+        "",
+        "fn at(seconds: u32) -> Dict::Fw::TimeValue {",
+        "    Dict::Fw::TimeValue { timeBase: Dict::TimeBase::TB_WORKSTATION_TIME, timeContext: 0, seconds, useconds: 0 }",
+        "}",
+        "",
+        "#[fprime_main]",
+        "pub fn main() {",
+        "    // A command that fails stops the sequence before the save; running it again writes the same rows",
+        "    set_fail_mode(FailMode::Checked);",
+        "",
+    ]
+    tables = []
+    for index, item in gone:
+        if item.table not in tables:
+            tables.append(item.table)
+        lines.append(f"    // {item.name} is no longer planned")
+        lines.append(
+            f"    Operational.{TABLES[item.table]['scheduler']}.SET_ROW_ENABLED({index}, Dict::Fw::Enabled::DISABLED);"
+        )
+    for index, item in writes:
+        if item.table not in tables:
+            tables.append(item.table)
+        scheduler = TABLES[item.table]["scheduler"]
+        when = dt.datetime.fromtimestamp(item.due, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        lines.append(f"    // {item.name}, {when}")
+        lines.append(
+            f"    Operational.{scheduler}.SET_ROW({index}, at({item.due}), TimeMode::ABSOLUTE, "
+            f'"{item.file}".into(), BusyPolicy::WAIT_FOR_RUNNING);'
+        )
+    lines.append("")
+    for table in tables:
+        lines.append(f"    Operational.{TABLES[table]['scheduler']}.SAVE_TABLE();")
+    lines.append(
+        f'    messagef!(ActivityHigh, "morning: {{}} rows written, {{}} disabled, tables saved", '
+        f"{len(writes)}u32, {len(gone)}u32);"
+    )
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def plan_morning(
+    plan: Path,
+    state_path: Path,
+    day: dt.date,
+    days: int,
+    collect_at: list[dt.time],
+    timing: Timing,
+    now: int | None = None,
+) -> tuple[str, list[tuple[int, Activity]], dict, list[tuple[int, Activity]]]:
+    """Source of the morning sequence of `day`, its writes, the state after them (not yet stored), and the rows
+    it disables.
+
+    `now` is when the sequence will run, by default the start of the morning pass of `day`.
+    """
+    if days < 1:
+        raise PlanError("days must be at least 1")
+    passes, zone = load_passes(plan)
+    if now is None:
+        mornings = [p for p in passes if p["kind"] == "morning" and p["start"].astimezone(zone).date() == day]
+        if not mornings:
+            raise PlanError(f"{plan}: no morning pass on {day}; give the time the sequence will run")
+        now = int(mornings[0]["start"].timestamp())
+    state = load_state(state_path)
+    wanted = activities(passes, zone, day, days, collect_at or [], timing)
+    first, last = (
+        int(dt.datetime.combine(date, dt.time(), tzinfo=zone).timestamp())
+        for date in (day, day + dt.timedelta(days=days))
+    )
+    withdraw(state, wanted, now, first, last)
+    writes = assign(state, wanted, now, timing)
+    # after the writes: a withdrawn row given to a new activity is written, not disabled
+    gone = withdraw(state, wanted, now, first, last)
+    if not writes:
+        raise PlanError(f"no row of {day} and the {days - 1} days after it is still to come")
+    return sequence_source(writes, day.isoformat(), gone), writes, state, gone
+
+
+def store_state(path: Path, state: dict) -> None:
+    ordered = {name: dict(sorted(rows.items(), key=lambda kv: int(kv[0]))) for name, rows in state["tables"].items()}
+    text = json.dumps({"version": STATE_VERSION, "tables": ordered}, indent=2) + "\n"
+    temporary = Path(str(path) + ".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(path)
+
+
+def listing(writes: list[tuple[int, Activity]], zone: ZoneInfo) -> str:
+    """The writes as a table for the operator."""
+    rows = [f"{'table':8} {'row':>3}  {'due (local)':19}  {'sequence':16} activity"]
+    for index, item in writes:
+        local = dt.datetime.fromtimestamp(item.due, zone).strftime("%Y-%m-%d %H:%M:%S")
+        rows.append(f"{item.table:8} {index:>3}  {local:19}  {item.file:16} {item.name}")
+    return "\n".join(rows)

@@ -18,6 +18,7 @@ module Operational {
     eventLoggerDp
     tlmLoggerDp
     seqScheduler
+    collectScheduler
   }
 
   @ Index of each sequencer on seqDispatcher
@@ -59,11 +60,14 @@ module Operational {
     instance timer
     instance comDriver
     instance comStub
+    instance bootCounter
     instance seqDispatcher
     instance wasmSeq1
     instance wasmSeq2
     instance schedulerSeq
     instance seqScheduler
+    instance collectSeq
+    instance collectScheduler
     instance eventLoggerDp
     instance tlmLoggerDp
     instance eventSplitter
@@ -185,6 +189,11 @@ module Operational {
       seqScheduler.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.seqScheduler]
       DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.seqScheduler] -> DataProducts.dpBufferManager.bufferGetCallee
       DataProducts.dpMgr.productSendOut[Ports_DataProducts.seqScheduler] -> DataProducts.dpBufferAccumulator.bufferSendInFill
+
+      collectScheduler.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.collectScheduler]
+      collectScheduler.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.collectScheduler]
+      DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.collectScheduler] -> DataProducts.dpBufferManager.bufferGetCallee
+      DataProducts.dpMgr.productSendOut[Ports_DataProducts.collectScheduler] -> DataProducts.dpBufferAccumulator.bufferSendInFill
     }
 
     connections Sensors {
@@ -210,6 +219,7 @@ module Operational {
       rateGroup_10Hz.RateGroupMemberOut[5] -> schedulerSeq.checkTimers
       rateGroup_10Hz.RateGroupMemberOut[6] -> Bmp280.bmpManager.run
       rateGroup_10Hz.RateGroupMemberOut[7] -> MpuImu.imuManager.run
+      rateGroup_10Hz.RateGroupMemberOut[8] -> collectSeq.checkTimers
 
       # 1Hz rate group
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_1Hz] -> rateGroup_1Hz.CycleIn
@@ -225,6 +235,8 @@ module Operational {
       rateGroup_1Hz.RateGroupMemberOut[9] -> schedulerSeq.writeTelemetry
       rateGroup_1Hz.RateGroupMemberOut[10] -> seqScheduler.run
       rateGroup_1Hz.RateGroupMemberOut[11] -> tlmLoggerDp.schedIn
+      rateGroup_1Hz.RateGroupMemberOut[12] -> collectSeq.writeTelemetry
+      rateGroup_1Hz.RateGroupMemberOut[13] -> collectScheduler.run
 
       # 0.25Hz rate group
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_0_25Hz] -> rateGroup_0_25Hz.CycleIn
@@ -234,6 +246,7 @@ module Operational {
       rateGroup_0_25Hz.RateGroupMemberOut[3] -> DataProducts.dpMgr.schedIn
       rateGroup_0_25Hz.RateGroupMemberOut[4] -> NmeaGps.bufferManager.schedIn
       rateGroup_0_25Hz.RateGroupMemberOut[5] -> DpCompression.dpZLibCompressorBufferManager.schedIn
+      rateGroup_0_25Hz.RateGroupMemberOut[6] -> bootCounter.run
     }
 
     connections Sequencers {
@@ -268,6 +281,16 @@ module Operational {
       CdhCore.cmdDisp.seqCmdStatus -> schedulerSeq.cmdResponseIn
       schedulerSeq.getTlmChan -> CdhCore.tlmSend.TlmGet
       schedulerSeq.getParam -> FileHandlingCfdp.prmDb.getPrm
+
+      # collectScheduler runs its table on collectSeq, which is not connected to seqDispatcher
+      collectScheduler.seqRunOut -> collectSeq.seqRunIn
+      collectScheduler.seqCancelOut -> collectSeq.seqCancelIn
+      collectSeq.seqDoneOut -> collectScheduler.seqDoneIn
+
+      collectSeq.cmdOut -> CdhCore.cmdDisp.seqCmdBuff
+      CdhCore.cmdDisp.seqCmdStatus -> collectSeq.cmdResponseIn
+      collectSeq.getTlmChan -> CdhCore.tlmSend.TlmGet
+      collectSeq.getParam -> FileHandlingCfdp.prmDb.getPrm
     }
 
     include "OperationalPackets.fppi"

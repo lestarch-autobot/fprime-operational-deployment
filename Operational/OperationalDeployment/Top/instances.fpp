@@ -87,18 +87,46 @@ module Operational {
     """
   }
 
-  @ Runs sequence files on schedulerSeq at the times of its table (seqSched.tbl unless the parameter
-  @ TABLE_FILE names another file). Its tick is the 1 Hz rate group.
+  @ Pass scheduler: runs the start-up sequence and the start and end sequence of each pass on schedulerSeq, at
+  @ the times of its table (seqSched.tbl unless the parameter TABLE_FILE names another file). Its tick is the
+  @ 1 Hz rate group. 64 rows: the start-up row, then 4 days of at most 5 passes, 2 rows each, and spare.
   instance seqScheduler: Svc.SeqScheduler base id 0x10009000 \
     queue size Default.QUEUE_SIZE \
     stack size Default.STACK_SIZE \
     priority 22 \
   {
     phase Fpp.ToCpp.Phases.configComponents """
-    Operational::seqScheduler.configure(Fw::String("seqSched.tbl"), 32, 1000000, mallocator);
+    Operational::seqScheduler.configure(Fw::String("seqSched.tbl"), 64, 1000000, mallocator);
     """
     phase Fpp.ToCpp.Phases.tearDownComponents """
     Operational::seqScheduler.cleanup();
+    """
+  }
+
+  @ WebAssembly sequencer of collectScheduler, outside the seqDispatcher pool. A collection run holds it for
+  @ hours, which is why the passes have their own (schedulerSeq).
+  instance collectSeq: Svc.WasmSequencer base id 0x10019000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 20 \
+  {
+    phase Fpp.ToCpp.Phases.configComponents """
+    Operational::collectSeq.configure(Svc::WasmSequencer::Config(), mallocator);
+    """
+  }
+
+  @ Collection scheduler: runs the daily collection sequence on collectSeq at the times of its table
+  @ (collectSched.tbl unless the parameter TABLE_FILE names another file). 16 rows: 4 days of at most 4 runs.
+  instance collectScheduler: Svc.SeqScheduler base id 0x1001A000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 22 \
+  {
+    phase Fpp.ToCpp.Phases.configComponents """
+    Operational::collectScheduler.configure(Fw::String("collectSched.tbl"), 16, 1000000, mallocator);
+    """
+    phase Fpp.ToCpp.Phases.tearDownComponents """
+    Operational::collectScheduler.cleanup();
     """
   }
 
@@ -153,5 +181,13 @@ module Operational {
 
   @ Stores BMP280 and IMU samples as data products
   instance sensorDataProducer: Components.SensorDataProducer base id 0x10018000
+
+  @ Counts the starts of the software in bootCount.dat, read and written once at start-up; the count is in the
+  @ realtime Liveness packet, so the ground sees a restart at its next contact without any stored product
+  instance bootCounter: Operational.BootCounter base id 0x1001B000 {
+    phase Fpp.ToCpp.Phases.configComponents """
+    Operational::bootCounter.configure(Fw::String("bootCount.dat"));
+    """
+  }
 
 }
