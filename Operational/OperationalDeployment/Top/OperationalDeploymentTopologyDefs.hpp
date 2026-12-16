@@ -60,7 +60,10 @@ enum { WARN = 3, FATAL = 5 };
 namespace Operational_rateGroup_0_25Hz {
 enum { WARN = 3, FATAL = 5 };
 }
-namespace Operational_comLoggerDp {
+namespace Operational_eventLoggerDp {
+enum { WARN = 3, FATAL = 5 };
+}
+namespace Operational_tlmLoggerDp {
 enum { WARN = 3, FATAL = 5 };
 }
 namespace Operational_seqScheduler {

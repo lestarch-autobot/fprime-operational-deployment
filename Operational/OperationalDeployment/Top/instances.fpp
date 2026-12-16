@@ -102,16 +102,29 @@ module Operational {
     """
   }
 
-  @ Records the event packets and the recorded section of the telemetry packets as data products
-  instance comLoggerDp: Svc.ComLoggerDp base id 0x10006000 \
+  @ Records the event packets as data products. Start it with a priority ahead of the pictures (5)
+  instance eventLoggerDp: Svc.ComLoggerDp base id 0x10006000 \
     queue size 100 \
     stack size Default.STACK_SIZE \
     priority 19 \
   {
     phase Fpp.ToCpp.Phases.configComponents """
+    // Recording is off at start. A container that is not full is sent after 120 s without an event
+    Operational::eventLoggerDp.configure(false, 0, 0, 120);
+    """
+  }
+
+  @ Records the recorded section of the telemetry packets as data products. Start it with a priority behind
+  @ the pictures (20)
+  instance tlmLoggerDp: Svc.ComLoggerDp base id 0x1000A000 \
+    queue size 100 \
+    stack size Default.STACK_SIZE \
+    priority 18 \
+  {
+    phase Fpp.ToCpp.Phases.configComponents """
     // Recording is off at start. A container that is not full is sent after 120 s without a packet: more than
     // the longest interval of the recorded telemetry (60 s), so that a quiet system fills its containers
-    Operational::comLoggerDp.configure(false, 0, 0, 120);
+    Operational::tlmLoggerDp.configure(false, 0, 0, 120);
     """
   }
 
@@ -132,7 +145,7 @@ module Operational {
   @ Com adapter between the TM/TC framing and the TCP driver
   instance comStub: Svc.ComStub base id 0x10015000
 
-  @ Event packets to the downlink queue and to comLoggerDp
+  @ Event packets to the downlink queue and to eventLoggerDp
   instance eventSplitter: Svc.ComSplitter base id 0x10016000
 
   @ Stores BMP280 and IMU samples as data products

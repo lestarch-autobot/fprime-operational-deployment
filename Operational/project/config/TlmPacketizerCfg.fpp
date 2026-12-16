@@ -75,7 +75,7 @@ module Svc {
             # Group 3, diagnostics
             DIAGNOSTICS_GROUP_CONFIG,
         ],
-        # RECORDED section: stored by comLoggerDp as data products, so throttled
+        # RECORDED section: stored by tlmLoggerDp as data products, so throttled
         [
             # Group 0: no packets
             DEFAULT_GROUP_CONFIG,

@@ -40,20 +40,22 @@ def test_telemetry(fprime_test_api):
     fprime_test_api.assert_telemetry("CdhCore.cmdDisp.CommandsDispatched", timeout=TIMEOUT_S)
 
 
-def test_com_logger_dp(fprime_test_api):
-    """ComLoggerDp records the events and the recorded telemetry into data products that DpWriter stores"""
+@pytest.mark.parametrize("logger, priority", [("eventLoggerDp", 5), ("tlmLoggerDp", 20)])
+def test_com_logger_dp(fprime_test_api, logger, priority):
+    """Each recorder stores its packets (events, recorded telemetry) into data products that DpWriter stores"""
     fprime_test_api.clear_histories()
-    command(fprime_test_api, "Operational.comLoggerDp.StartComDp", [5, 10])
-    fprime_test_api.assert_event("Operational.comLoggerDp.ComDpStarted", timeout=TIMEOUT_S)
+    command(fprime_test_api, f"Operational.{logger}.StartComDp", [5, priority])
+    fprime_test_api.assert_event(f"Operational.{logger}.ComDpStarted", timeout=TIMEOUT_S)
     try:
-        fprime_test_api.assert_event("DataProducts.dpWriter.FileWritten", timeout=3 * TIMEOUT_S)
+        # A command produces events at once; recorded telemetry may take up to its 60 s heartbeat
+        command(fprime_test_api, "CdhCore.cmdDisp.CMD_NO_OP")
+        logged = fprime_test_api.get_telemetry_pred(
+            f"Operational.{logger}.NumBuffersLogged", predicates.greater_than_or_equal_to(1)
+        )
+        fprime_test_api.await_telemetry(logged, start=0, timeout=90)
     finally:
-        command(fprime_test_api, "Operational.comLoggerDp.StopComDp")
-    logged = fprime_test_api.get_telemetry_pred(
-        "Operational.comLoggerDp.NumBuffersLogged", predicates.greater_than_or_equal_to(5)
-    )
-    fprime_test_api.await_telemetry(logged, start=0, timeout=TIMEOUT_S)
-    fprime_test_api.assert_telemetry(logged, start=0, timeout=TIMEOUT_S)
+        command(fprime_test_api, f"Operational.{logger}.StopComDp")
+    fprime_test_api.assert_event("DataProducts.dpWriter.FileWritten", start=0, timeout=3 * TIMEOUT_S)
 
 
 @hardware

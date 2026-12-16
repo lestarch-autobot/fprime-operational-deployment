@@ -10,21 +10,6 @@
   },
   "typeDefinitions" : [
     {
-      "kind" : "alias",
-      "qualifiedName" : "FwPrmIdType",
-      "type" : {
-        "name" : "FwIdType",
-        "kind" : "qualifiedIdentifier"
-      },
-      "underlyingType" : {
-        "name" : "U32",
-        "kind" : "integer",
-        "size" : 32,
-        "signed" : false
-      },
-      "annotation" : "The type of a parameter identifier"
-    },
-    {
       "kind" : "array",
       "qualifiedName" : "Svc.ComQueueDepth",
       "size" : 2,
@@ -112,6 +97,100 @@
       ],
       "default" : "Svc.Ccsds.Cfdp.PduTypeEnum.METADATA",
       "annotation" : "PDU type enumeration"
+    },
+    {
+      "kind" : "alias",
+      "qualifiedName" : "FwPrmIdType",
+      "type" : {
+        "name" : "FwIdType",
+        "kind" : "qualifiedIdentifier"
+      },
+      "underlyingType" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "annotation" : "The type of a parameter identifier"
+    },
+    {
+      "kind" : "array",
+      "qualifiedName" : "Svc.TlmPacketizer.SectionConfigs",
+      "size" : 2,
+      "elementType" : {
+        "name" : "Svc.TlmPacketizer.GroupConfigs",
+        "kind" : "qualifiedIdentifier"
+      },
+      "default" : [
+        [
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 0,
+              "max" : 0
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN_OR_EVERY_MAX",
+              "min" : 0,
+              "max" : 60
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 0,
+              "max" : 0
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.SEND_NEVER",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 10,
+              "max" : 0
+            }
+          }
+        ],
+        [
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 0,
+              "max" : 0
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN_OR_EVERY_MAX",
+              "min" : 10,
+              "max" : 60
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 20,
+              "max" : 0
+            }
+          },
+          {
+            "sendState" : "Svc.TlmSendState.SEND_NEVER",
+            "rates" : {
+              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
+              "min" : 10,
+              "max" : 0
+            }
+          }
+        ]
+      ]
     },
     {
       "kind" : "enum",
@@ -3539,85 +3618,6 @@
       ],
       "default" : "Svc.FileManager.GenerateDpStage.OPEN",
       "annotation" : "Where a data product generation failure occurred"
-    },
-    {
-      "kind" : "array",
-      "qualifiedName" : "Svc.TlmPacketizer.SectionConfigs",
-      "size" : 2,
-      "elementType" : {
-        "name" : "Svc.TlmPacketizer.GroupConfigs",
-        "kind" : "qualifiedIdentifier"
-      },
-      "default" : [
-        [
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN_OR_EVERY_MAX",
-              "min" : 0,
-              "max" : 60
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.SEND_NEVER",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 3600,
-              "max" : 0
-            }
-          }
-        ],
-        [
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 0,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN_OR_EVERY_MAX",
-              "min" : 10,
-              "max" : 60
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.INHERIT_FROM_PARENT",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 20,
-              "max" : 0
-            }
-          },
-          {
-            "sendState" : "Svc.TlmSendState.SEND_NEVER",
-            "rates" : {
-              "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 3600,
-              "max" : 0
-            }
-          }
-        ]
-      ]
     },
     {
       "kind" : "array",
@@ -8456,7 +8456,7 @@
       "annotation" : "Controls whether the custom `fp1` section that holds a CRC32 for validating the sequence\nis enforced at load-time by the engine.\nIf this is false and the component has the `fp1` section, it is still\nvalidated and rejected on a mismatch."
     },
     {
-      "name" : "Operational.comLoggerDp.StartComDp",
+      "name" : "Operational.eventLoggerDp.StartComDp",
       "commandKind" : "async",
       "opcode" : 268460032,
       "formalParams" : [
@@ -8481,7 +8481,7 @@
       "annotation" : "Starts recording ComBuffers at the specified priority"
     },
     {
-      "name" : "Operational.comLoggerDp.UpdatePriority",
+      "name" : "Operational.eventLoggerDp.UpdatePriority",
       "commandKind" : "async",
       "opcode" : 268460033,
       "formalParams" : [
@@ -8498,7 +8498,7 @@
       "annotation" : "Updates the priority of the active container (if any) and of all future containers"
     },
     {
-      "name" : "Operational.comLoggerDp.StopComDp",
+      "name" : "Operational.eventLoggerDp.StopComDp",
       "commandKind" : "async",
       "opcode" : 268460034,
       "formalParams" : [
@@ -8507,7 +8507,7 @@
       "annotation" : "Stops recording buffers"
     },
     {
-      "name" : "Operational.comLoggerDp.CLEAR_COUNTERS",
+      "name" : "Operational.eventLoggerDp.CLEAR_COUNTERS",
       "commandKind" : "async",
       "opcode" : 268460035,
       "formalParams" : [
@@ -9621,6 +9621,66 @@
       "annotation" : "Check a table file and the sequence files it names; the table in memory and the file are not changed"
     },
     {
+      "name" : "Operational.tlmLoggerDp.StartComDp",
+      "commandKind" : "async",
+      "opcode" : 268476416,
+      "formalParams" : [
+        {
+          "name" : "packetsPerContainer",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        },
+        {
+          "name" : "priority",
+          "type" : {
+            "name" : "FwDpPriorityType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Starts recording ComBuffers at the specified priority"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.UpdatePriority",
+      "commandKind" : "async",
+      "opcode" : 268476417,
+      "formalParams" : [
+        {
+          "name" : "priority",
+          "type" : {
+            "name" : "FwDpPriorityType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Updates the priority of the active container (if any) and of all future containers"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.StopComDp",
+      "commandKind" : "async",
+      "opcode" : 268476418,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Stops recording buffers"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.CLEAR_COUNTERS",
+      "commandKind" : "async",
+      "opcode" : 268476419,
+      "formalParams" : [
+      ],
+      "queueFullBehavior" : "assert",
+      "annotation" : "Clears NumBuffersLogged and NumBuffersDropped counters and DpBufferError event throttle"
+    },
+    {
       "name" : "Operational.systemResources.ENABLE",
       "commandKind" : "guarded",
       "opcode" : 268509184,
@@ -10150,7 +10210,7 @@
             "sendState" : "Svc.TlmSendState.SEND_NEVER",
             "rates" : {
               "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 3600,
+              "min" : 10,
               "max" : 0
             }
           }
@@ -10184,7 +10244,7 @@
             "sendState" : "Svc.TlmSendState.SEND_NEVER",
             "rates" : {
               "rateLogic" : "Svc.RateLogic.ON_CHANGE_MIN",
-              "min" : 3600,
+              "min" : 10,
               "max" : 0
             }
           }
@@ -21710,7 +21770,7 @@
       "annotation" : "A DIAGNOSTIC event emitted by the guest program"
     },
     {
-      "name" : "Operational.comLoggerDp.DpBufferError",
+      "name" : "Operational.eventLoggerDp.DpBufferError",
       "severity" : "WARNING_HI",
       "formalParams" : [
         {
@@ -21733,7 +21793,7 @@
       }
     },
     {
-      "name" : "Operational.comLoggerDp.ComDpStarted",
+      "name" : "Operational.eventLoggerDp.ComDpStarted",
       "severity" : "ACTIVITY_HI",
       "formalParams" : [
         {
@@ -21750,7 +21810,7 @@
       "annotation" : "Started recording Com buffers"
     },
     {
-      "name" : "Operational.comLoggerDp.ComDpStopped",
+      "name" : "Operational.eventLoggerDp.ComDpStopped",
       "severity" : "ACTIVITY_HI",
       "formalParams" : [
         {
@@ -21767,7 +21827,7 @@
       "annotation" : "Stopped recording Com buffers"
     },
     {
-      "name" : "Operational.comLoggerDp.PriorityUpdated",
+      "name" : "Operational.eventLoggerDp.PriorityUpdated",
       "severity" : "ACTIVITY_LO",
       "formalParams" : [
         {
@@ -21784,7 +21844,7 @@
       "annotation" : "Updated data product priority"
     },
     {
-      "name" : "Operational.comLoggerDp.CountersCleared",
+      "name" : "Operational.eventLoggerDp.CountersCleared",
       "severity" : "ACTIVITY_LO",
       "formalParams" : [
       ],
@@ -21793,7 +21853,7 @@
       "annotation" : "Counters cleared"
     },
     {
-      "name" : "Operational.comLoggerDp.StartRecordingFailed",
+      "name" : "Operational.eventLoggerDp.StartRecordingFailed",
       "severity" : "WARNING_LO",
       "formalParams" : [
         {
@@ -25279,6 +25339,107 @@
       "annotation" : "Validation: rows with a sequence file that cannot be opened, beyond those that each got an event"
     },
     {
+      "name" : "Operational.tlmLoggerDp.DpBufferError",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "size",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "The requested size"
+        }
+      ],
+      "id" : 268476416,
+      "format" : "Error getting ComDp buffer of size {}",
+      "throttle" : {
+        "count" : 1,
+        "every" : null
+      }
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.ComDpStarted",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "packetsPerContainer",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268476417,
+      "format" : "Started Com DP logging: {} packets per container",
+      "annotation" : "Started recording Com buffers"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.ComDpStopped",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "partialContainer",
+          "type" : {
+            "name" : "Svc.ComLoggerDp.PartialContainerStatus",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268476418,
+      "format" : "Stopped Com DP logging: partial container {}",
+      "annotation" : "Stopped recording Com buffers"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.PriorityUpdated",
+      "severity" : "ACTIVITY_LO",
+      "formalParams" : [
+        {
+          "name" : "priority",
+          "type" : {
+            "name" : "FwDpPriorityType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false
+        }
+      ],
+      "id" : 268476419,
+      "format" : "Updated Com DP priority to {}",
+      "annotation" : "Updated data product priority"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.CountersCleared",
+      "severity" : "ACTIVITY_LO",
+      "formalParams" : [
+      ],
+      "id" : 268476420,
+      "format" : "Cleared NumBuffersLogged counter and DpBufferError throttle",
+      "annotation" : "Counters cleared"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.StartRecordingFailed",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "packetsPerContainer",
+          "type" : {
+            "name" : "FwSizeType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "The invalid packets per container value"
+        }
+      ],
+      "id" : 268476421,
+      "format" : "Failed to start Com DP recording: packetsPerContainer {} is invalid (must be > 0)",
+      "annotation" : "Failed to start recording due to invalid configuration"
+    },
+    {
       "name" : "Operational.sensorDataProducer.DpStarted",
       "severity" : "ACTIVITY_LO",
       "formalParams" : [
@@ -27493,7 +27654,7 @@
       "annotation" : "Currently running sequence name.\nWhen a module is loaded under an empty name (`RUN`, or `LOAD` with no name) the\nname is the filename without `.wasm`; otherwise it is the module name provided to `LOAD`"
     },
     {
-      "name" : "Operational.comLoggerDp.LoggingEnabled",
+      "name" : "Operational.eventLoggerDp.LoggingEnabled",
       "type" : {
         "name" : "bool",
         "kind" : "bool",
@@ -27504,7 +27665,7 @@
       "annotation" : "Whether data product logging is currently active"
     },
     {
-      "name" : "Operational.comLoggerDp.NumBuffersLogged",
+      "name" : "Operational.eventLoggerDp.NumBuffersLogged",
       "type" : {
         "name" : "U32",
         "kind" : "integer",
@@ -27516,7 +27677,7 @@
       "annotation" : "Total number of Com buffers logged since initialization"
     },
     {
-      "name" : "Operational.comLoggerDp.NumBuffersDropped",
+      "name" : "Operational.eventLoggerDp.NumBuffersDropped",
       "type" : {
         "name" : "U32",
         "kind" : "integer",
@@ -27528,7 +27689,7 @@
       "annotation" : "Number of Com buffers dropped due to allocation failure"
     },
     {
-      "name" : "Operational.comLoggerDp.NumQueueDrops",
+      "name" : "Operational.eventLoggerDp.NumQueueDrops",
       "type" : {
         "name" : "U32",
         "kind" : "integer",
@@ -27841,6 +28002,53 @@
       "id" : 268472329,
       "telemetryUpdate" : "always",
       "annotation" : "Count of SKIPPED rows"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.LoggingEnabled",
+      "type" : {
+        "name" : "bool",
+        "kind" : "bool",
+        "size" : 8
+      },
+      "id" : 268476416,
+      "telemetryUpdate" : "always",
+      "annotation" : "Whether data product logging is currently active"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.NumBuffersLogged",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268476417,
+      "telemetryUpdate" : "always",
+      "annotation" : "Total number of Com buffers logged since initialization"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.NumBuffersDropped",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268476418,
+      "telemetryUpdate" : "always",
+      "annotation" : "Number of Com buffers dropped due to allocation failure"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.NumQueueDrops",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268476420,
+      "telemetryUpdate" : "always",
+      "annotation" : "Number of messages dropped from the message queue"
     },
     {
       "name" : "Operational.systemResources.MEMORY_TOTAL",
@@ -28310,7 +28518,7 @@
       "annotation" : "Chunk data record; carries the actual file bytes for the preceding header"
     },
     {
-      "name" : "Operational.comLoggerDp.ComBufferRecord",
+      "name" : "Operational.eventLoggerDp.ComBufferRecord",
       "type" : {
         "name" : "U8",
         "kind" : "integer",
@@ -28330,6 +28538,18 @@
       "array" : false,
       "id" : 268472320,
       "annotation" : "One row of the current table; one record per row, in index order"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.ComBufferRecord",
+      "type" : {
+        "name" : "U8",
+        "kind" : "integer",
+        "size" : 8,
+        "signed" : false
+      },
+      "array" : true,
+      "id" : 268476416,
+      "annotation" : "Record for ComBuffers"
     },
     {
       "name" : "Operational.sensorDataProducer.BmpRecord",
@@ -28388,7 +28608,7 @@
       "annotation" : "Container for file data products"
     },
     {
-      "name" : "Operational.comLoggerDp.ComBuffContainer",
+      "name" : "Operational.eventLoggerDp.ComBuffContainer",
       "id" : 268460032,
       "defaultPriority" : 5,
       "annotation" : "Container for ComBuffers"
@@ -28398,6 +28618,12 @@
       "id" : 268472320,
       "defaultPriority" : 10,
       "annotation" : "Container of the current table"
+    },
+    {
+      "name" : "Operational.tlmLoggerDp.ComBuffContainer",
+      "id" : 268476416,
+      "defaultPriority" : 5,
+      "annotation" : "Container for ComBuffers"
     },
     {
       "name" : "Operational.sensorDataProducer.SensorDataContainer",
@@ -28478,8 +28704,10 @@
             "DataProducts.dpMgr.NumFailedAllocations",
             "DataProducts.dpWriter.NumFailedWrites",
             "DataProducts.dpWriter.NumErrors",
-            "Operational.comLoggerDp.NumBuffersDropped",
-            "Operational.comLoggerDp.NumQueueDrops",
+            "Operational.eventLoggerDp.NumBuffersDropped",
+            "Operational.tlmLoggerDp.NumBuffersDropped",
+            "Operational.eventLoggerDp.NumQueueDrops",
+            "Operational.tlmLoggerDp.NumQueueDrops",
             "RpiCamera.rpiCameraManager.CaptureFailures",
             "Operational.seqDispatcher.errorCount",
             "Operational.seqScheduler.RowsSkipped",
@@ -28670,7 +28898,8 @@
             "DataProducts.dpWriter.NumBuffersReceived",
             "DataProducts.dpWriter.NumBytesWritten",
             "DataProducts.dpWriter.NumSuccessfulWrites",
-            "Operational.comLoggerDp.NumBuffersLogged",
+            "Operational.eventLoggerDp.NumBuffersLogged",
+            "Operational.tlmLoggerDp.NumBuffersLogged",
             "RpiCamera.rpiCameraManager.LastImageSize"
           ],
           "annotation" : "Data product catalog, manager, writer and com logger throughput"
@@ -28706,7 +28935,8 @@
             "Operational.seqScheduler.RunningRow",
             "Operational.seqScheduler.RowsExecuted",
             "RpiCamera.rpiCameraManager.ImagesCaptured",
-            "Operational.comLoggerDp.LoggingEnabled",
+            "Operational.eventLoggerDp.LoggingEnabled",
+            "Operational.tlmLoggerDp.LoggingEnabled",
             "Operational.sensorDataProducer.DpActive",
             "CdhCore.tlmSend.SectionEnabled"
           ],

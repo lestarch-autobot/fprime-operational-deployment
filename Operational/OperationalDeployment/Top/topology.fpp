@@ -15,7 +15,8 @@ module Operational {
   enum Ports_DataProducts {
     camera
     sensorDataProducer
-    comLoggerDp
+    eventLoggerDp
+    tlmLoggerDp
     seqScheduler
   }
 
@@ -28,7 +29,7 @@ module Operational {
   @ Outputs of the event splitter
   enum Ports_ComSplitter {
     downlink
-    comLoggerDp
+    eventLoggerDp
   }
 
   deployment topology OperationalDeployment {
@@ -63,7 +64,8 @@ module Operational {
     instance wasmSeq2
     instance schedulerSeq
     instance seqScheduler
-    instance comLoggerDp
+    instance eventLoggerDp
+    instance tlmLoggerDp
     instance eventSplitter
     instance sensorDataProducer
 
@@ -84,7 +86,7 @@ module Operational {
   # ----------------------------------------------------------------------
 
     connections ComCcsds_CdhCore {
-      # Core events to the communication queue and to ComLoggerDp
+      # Core events to the communication queue and to eventLoggerDp
       CdhCore.events.PktSend -> eventSplitter.comIn
       eventSplitter.comOut[Ports_ComSplitter.downlink] -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.EVENTS]
       # Realtime section of the telemetry packets to the communication queue
@@ -96,9 +98,9 @@ module Operational {
     }
 
     connections ComLogger {
-      eventSplitter.comOut[Ports_ComSplitter.comLoggerDp] -> comLoggerDp.comIn
+      eventSplitter.comOut[Ports_ComSplitter.eventLoggerDp] -> eventLoggerDp.comIn
       # Recorded section of the telemetry packets
-      CdhCore.tlmSend.PktSend[Svc.TelemetrySection.RECORDED] -> comLoggerDp.comIn
+      CdhCore.tlmSend.PktSend[Svc.TelemetrySection.RECORDED] -> tlmLoggerDp.comIn
     }
 
     connections ComCcsds_FileHandlingCfdp {
@@ -166,11 +168,17 @@ module Operational {
       DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.sensorDataProducer] -> DataProducts.dpBufferManager.bufferGetCallee
       DataProducts.dpMgr.productSendOut[Ports_DataProducts.sensorDataProducer] -> DataProducts.dpBufferAccumulator.bufferSendInFill
 
-      # Recorded com packets
-      comLoggerDp.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.comLoggerDp]
-      comLoggerDp.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.comLoggerDp]
-      DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.comLoggerDp] -> DataProducts.dpBufferManager.bufferGetCallee
-      DataProducts.dpMgr.productSendOut[Ports_DataProducts.comLoggerDp] -> DataProducts.dpBufferAccumulator.bufferSendInFill
+      # Recorded events
+      eventLoggerDp.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.eventLoggerDp]
+      eventLoggerDp.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.eventLoggerDp]
+      DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.eventLoggerDp] -> DataProducts.dpBufferManager.bufferGetCallee
+      DataProducts.dpMgr.productSendOut[Ports_DataProducts.eventLoggerDp] -> DataProducts.dpBufferAccumulator.bufferSendInFill
+
+      # Recorded telemetry
+      tlmLoggerDp.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.tlmLoggerDp]
+      tlmLoggerDp.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.tlmLoggerDp]
+      DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.tlmLoggerDp] -> DataProducts.dpBufferManager.bufferGetCallee
+      DataProducts.dpMgr.productSendOut[Ports_DataProducts.tlmLoggerDp] -> DataProducts.dpBufferAccumulator.bufferSendInFill
 
       # Sequence schedule table dumps
       seqScheduler.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.seqScheduler]
@@ -211,11 +219,12 @@ module Operational {
       rateGroup_1Hz.RateGroupMemberOut[3] -> systemResources.run
       rateGroup_1Hz.RateGroupMemberOut[4] -> FileHandlingCfdp.cfdpManager.run1Hz
       rateGroup_1Hz.RateGroupMemberOut[5] -> FileHandlingCfdp.fileManager.schedIn
-      rateGroup_1Hz.RateGroupMemberOut[6] -> comLoggerDp.schedIn
+      rateGroup_1Hz.RateGroupMemberOut[6] -> eventLoggerDp.schedIn
       rateGroup_1Hz.RateGroupMemberOut[7] -> wasmSeq1.writeTelemetry
       rateGroup_1Hz.RateGroupMemberOut[8] -> wasmSeq2.writeTelemetry
       rateGroup_1Hz.RateGroupMemberOut[9] -> schedulerSeq.writeTelemetry
       rateGroup_1Hz.RateGroupMemberOut[10] -> seqScheduler.run
+      rateGroup_1Hz.RateGroupMemberOut[11] -> tlmLoggerDp.schedIn
 
       # 0.25Hz rate group
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_0_25Hz] -> rateGroup_0_25Hz.CycleIn

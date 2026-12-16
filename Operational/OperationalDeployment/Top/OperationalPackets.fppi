@@ -31,8 +31,10 @@ telemetry packets OperationalPackets {
     DataProducts.dpMgr.NumFailedAllocations
     DataProducts.dpWriter.NumFailedWrites
     DataProducts.dpWriter.NumErrors
-    Operational.comLoggerDp.NumBuffersDropped
-    Operational.comLoggerDp.NumQueueDrops
+    Operational.eventLoggerDp.NumBuffersDropped
+    Operational.tlmLoggerDp.NumBuffersDropped
+    Operational.eventLoggerDp.NumQueueDrops
+    Operational.tlmLoggerDp.NumQueueDrops
     RpiCamera.rpiCameraManager.CaptureFailures
     Operational.seqDispatcher.errorCount
     Operational.seqScheduler.RowsSkipped
@@ -96,7 +98,8 @@ telemetry packets OperationalPackets {
     Operational.seqScheduler.RunningRow
     Operational.seqScheduler.RowsExecuted
     RpiCamera.rpiCameraManager.ImagesCaptured
-    Operational.comLoggerDp.LoggingEnabled
+    Operational.eventLoggerDp.LoggingEnabled
+    Operational.tlmLoggerDp.LoggingEnabled
     Operational.sensorDataProducer.DpActive
     CdhCore.tlmSend.SectionEnabled
   }
@@ -144,7 +147,8 @@ telemetry packets OperationalPackets {
     DataProducts.dpWriter.NumBuffersReceived
     DataProducts.dpWriter.NumBytesWritten
     DataProducts.dpWriter.NumSuccessfulWrites
-    Operational.comLoggerDp.NumBuffersLogged
+    Operational.eventLoggerDp.NumBuffersLogged
+    Operational.tlmLoggerDp.NumBuffersLogged
     RpiCamera.rpiCameraManager.LastImageSize
   }
 

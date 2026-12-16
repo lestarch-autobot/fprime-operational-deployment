@@ -9,9 +9,9 @@ be run for long periods against a ground system and exercises:
 | WebAssembly sequences | `Svc.SeqDispatcher` (`Operational.seqDispatcher`) over a pool of two `Svc.WasmSequencer` (`wasmSeq1`, `wasmSeq2`); `Svc.SeqScheduler` (`Operational.seqScheduler`) running a time table on a third (`schedulerSeq`) outside the pool; sequences in `Operational/OperationalDeployment/seq` |
 | Telemetry | `Svc.TlmPacketizer` (`CdhCore.tlmSend`), packets in [`OperationalPackets.fppi`](Operational/OperationalDeployment/Top/OperationalPackets.fppi) |
 | Camera, IMU, barometer, GPS | `RpiCamera`, `MpuImu`, `Bmp280` and `NmeaGps` subtopologies of [fprime-sensors](https://github.com/fprime-community/fprime-sensors) (`lib/fprime-sensors`) |
-| Data products | `DataProducts.Subtopology`; producers are the camera, `Operational.sensorDataProducer` ([SDD](Operational/Components/SensorDataProducer/docs/sdd.md)) and `Operational.comLoggerDp` |
+| Data products | `DataProducts.Subtopology`; producers are the camera, `Operational.sensorDataProducer` ([SDD](Operational/Components/SensorDataProducer/docs/sdd.md)) and the two recorders `Operational.eventLoggerDp` and `Operational.tlmLoggerDp` |
 | Data product compression | `DpCompression.Subtopology` (zlib deflate), requested by the containers of `Operational.sensorDataProducer` |
-| Recording of packets | `Svc.ComLoggerDp` (`Operational.comLoggerDp`), fed by a splitter on the event packets and by the recorded section of `CdhCore.tlmSend` |
+| Recording of packets | Two `Svc.ComLoggerDp`: `Operational.eventLoggerDp`, fed by a splitter on the event packets, and `Operational.tlmLoggerDp`, fed by the recorded section of `CdhCore.tlmSend`. Separate products, so that each has its own downlink priority |
 | File transfer | `FileHandlingCfdp.Subtopology` (CFDP class 1 and 2); `DpCatalog` downlinks products through it |
 | Communication | `Drv.TcpClient` + `Svc.ComStub` + `ComCcsds.FramingSubtopology` (CCSDS TM frames down, TC frames up) |
 | Link | [fprime-link-emulator](https://github.com/lestarch-autobot/fprime-link-emulator) between the deployment and the ground: a lunar link profile on hardware, full width and lossless for the native run |
@@ -161,15 +161,30 @@ products (`DP_MAX_FILES`): beyond that `BUILD_CATALOG` reports `CatalogFull` and
 is rebuilt. The state file of transmitted products has the same 127 slots. A long run therefore has to
 delete products after their downlink, from the ground or from a sequence.
 
+### Data product priorities
+
+`DataProducts.dpCat` downlinks the product with the lowest priority number first, and the oldest first among
+equal numbers. The order is events, pictures, telemetry:
+
+| Product | Priority | Set by |
+| --- | --- | --- |
+| Events (`eventLoggerDp`) | 5 | `StartComDp packetsPerContainer=<n> priority=5` |
+| Pictures (`RpiCamera.rpiCameraManager`) | 10 | the model of the camera component |
+| Sensor samples (`sensorDataProducer`) | 10 | the model of the component |
+| Recorded telemetry (`tlmLoggerDp`) | 20 | `StartComDp packetsPerContainer=<n> priority=20` |
+
+The priority of a recorder is an argument of the command that starts it, not a stored setting: both recorders
+are off at start-up.
+
 ### Telemetry
 
 Channels are sent in the packets of `OperationalPackets.fppi`, in three groups. `CdhCore.tlmSend` has two
-sections: realtime goes to the downlink queue, recorded goes to `comLoggerDp`. The rates at start-up are the
+sections: realtime goes to the downlink queue, recorded goes to `tlmLoggerDp`. The rates at start-up are the
 constant `TELEMETRY_SECTION_DEFAULTS` of
 [`TlmPacketizerCfg.fpp`](Operational/project/config/TlmPacketizerCfg.fpp), which is also the default of
 parameter `SECTION_CONFIGS`; the packetizer runs at 1 Hz. "On change" below means that a channel of the packet
 was written since the last send, whether or not its value differs; several channels are written every second,
-so most health and operations packets are sent at their shortest interval. `comLoggerDp` drops the recorded
+so most health and operations packets are sent at their shortest interval. `tlmLoggerDp` drops the recorded
 section until recording is started with `StartComDp`.
 
 | Group | Content | Realtime | Recorded |
