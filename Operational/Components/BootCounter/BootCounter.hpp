@@ -45,7 +45,7 @@ class BootCounter final : public BootCounterComponentBase {
 
     U32 m_count = 0;                                          //!< Starts counted
     BootCountStatus m_status = BootCountStatus::NOT_COUNTED;  //!< Result of configure
-    U32 m_startTime = 0;
+    U32 m_startTime = 0;                                      //!< Seconds at the first run
     bool m_reported = false;  //!< The start-up event was sent
 };
 

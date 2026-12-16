@@ -270,3 +270,16 @@ def test_collection_runs_are_checked_before_any_row_is_taken(tmp_path):
     assert [item.table for _, item in writes].count("collect") == 1
     with pytest.raises(opsplan.PlanError, match="does not exist"):
         opsplan.activities([], ZONE, dt.date(2026, 3, 8), 1, [dt.time(2, 30)], TIMING)
+
+
+def test_row_wanted_again_is_no_longer_disabled(tmp_path):
+    state_path = tmp_path / "state.json"
+    day = dt.date(2026, 12, 16)
+    _, _, state, _ = opsplan.plan_morning(_plan(tmp_path, shorts=2), state_path, day, 2, NINE, TIMING)
+    opsplan.store_state(state_path, state)
+    _, _, state, gone = opsplan.plan_morning(_plan(tmp_path, shorts=1), state_path, day, 2, NINE, TIMING)
+    assert gone
+    opsplan.store_state(state_path, state)
+    _, _, state, gone = opsplan.plan_morning(_plan(tmp_path, shorts=2), state_path, day, 2, NINE, TIMING)
+    assert gone == []
+    assert not any(row.get("withdrawn") for table in state["tables"].values() for row in table.values())

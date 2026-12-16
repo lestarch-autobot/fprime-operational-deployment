@@ -36,6 +36,9 @@ both. A count that fell back to 1, or a status other than `OK`, means the file w
 or `READ_FAILED` the count repeats at each start, and only `StartTime` shows the restart. `StartTime` alone
 is not enough either: it follows the clock, which may be set.
 
+`READ_FAILED` does not repair itself: the file is never rewritten while it cannot be read. If it persists
+over several starts, the operator removes the file, and the count starts again at 1.
+
 ## Events and telemetry
 
 | Kind | Name | Meaning |
@@ -55,6 +58,6 @@ is not enough either: it follows the clock, which may be set.
 | BC-003 | The component shall report the count and the result of counting in telemetry at each `run` | Unit test, integration test |
 | BC-004 | The component shall report a missing file as a count of 1, and an invalid file as a count of 1 with a warning | Unit test |
 | BC-005 | The component shall report with a warning a count that it could not store, and leave the stored file as it was | Unit test |
-| BC-006 | The component shall never report a count of 0 after counting a start | Unit test |
+| BC-006 | The component shall report a count of 0 only when the start was not counted (`NOT_COUNTED`, `READ_FAILED`) | Unit test |
 | BC-007 | The component shall report with a warning and a count of 0 a file that exists and cannot be read, and shall not write it | Unit test |
 | BC-008 | The component shall report in telemetry the time of its first `run`, whatever the state of the file | Unit test, integration test |

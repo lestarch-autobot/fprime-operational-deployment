@@ -170,6 +170,8 @@ def withdraw(state: dict, wanted: list[Activity], now: int, first: int, last: in
         for index, row in table.items():
             if max(now, first) <= row["due"] < last and (name, row["name"]) not in names:
                 row["withdrawn"] = True
+            elif (name, row["name"]) in names:
+                row.pop("withdrawn", None)  # wanted again: the row on board is not disabled
             if row.get("withdrawn") and row["due"] >= now:
                 gone.append((int(index), Activity(name, row["name"], row["due"], row["file"])))
     return sorted(gone, key=lambda item: (item[1].table, item[0]))
