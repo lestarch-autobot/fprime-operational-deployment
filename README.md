@@ -132,6 +132,12 @@ python3 lib/fprime/Svc/SeqScheduler/scripts/seq_schedule_table.py \
     --dictionary <OperationalDeploymentTopologyDictionary.json> rows.json seqSched.tbl
 ```
 
+[`seq/seqSched.json`](Operational/OperationalDeployment/seq/seqSched.json) is the table of this deployment. Its
+first row runs `startup.wasm` 5 s after start: the sequence commands `DataProducts.dpCat.BUILD_CATALOG`, so the
+catalog is loaded with no command from the ground. Copy `seqSched.tbl` and `startup.wasm` to the working
+directory of the flight software. Rows at a time of day (`ABSOLUTE`) are added for the days of a run: the
+scheduler has no daily repeat.
+
 `DUMP_TABLE` writes the table as a data product. `schedulerSeq.RUN` still works; a sequence started that way
 is not known to the scheduler, whose next row then meets a busy sequencer.
 
@@ -155,10 +161,10 @@ group uses 8 ports, the 1 Hz group 11 and the 0.25 Hz group 6.
 
 Nothing deletes a data product automatically. `DataProducts.dpCat` skips a transmitted product when the
 catalog is rebuilt, but the file stays on the SD card until `DataProducts.dpCat.DELETE_DP` (container id and
-time tag) removes it; the command is refused for the product being transmitted. The catalog holds 127
-products (`DP_MAX_FILES`): beyond that `BUILD_CATALOG` reports `CatalogFull` and a new product
+time tag) removes it; the command is refused for the product being transmitted. The catalog holds 4096
+products (`DP_MAX_FILES`, 127 by default): beyond that `BUILD_CATALOG` reports `CatalogFull` and a new product
 `DpCatalogFull`, and the product is neither catalogued nor downlinked until slots are freed and the catalog
-is rebuilt. The state file of transmitted products has the same 127 slots. A long run therefore has to
+is rebuilt. The state file of transmitted products has the same number of slots. A long run therefore has to
 delete products after their downlink, from the ground or from a sequence.
 
 ### Data product priorities
@@ -168,13 +174,18 @@ equal numbers. The order is events, pictures, telemetry:
 
 | Product | Priority | Set by |
 | --- | --- | --- |
-| Events (`eventLoggerDp`) | 5 | `StartComDp packetsPerContainer=<n> priority=5` |
+| Events (`eventLoggerDp`) | 5 | `configure` of the instance in `instances.fpp` |
 | Pictures (`RpiCamera.rpiCameraManager`) | 10 | the model of the camera component |
 | Sensor samples (`sensorDataProducer`) | 10 | the model of the component |
-| Recorded telemetry (`tlmLoggerDp`) | 20 | `StartComDp packetsPerContainer=<n> priority=20` |
+| Recorded telemetry (`tlmLoggerDp`) | 20 | `configure` of the instance in `instances.fpp` |
 
-The priority of a recorder is an argument of the command that starts it, not a stored setting: both recorders
-are off at start-up.
+Both recorders record from start-up, 100 packets per container. `StartComDp` and `UpdatePriority` change the
+priority until the next restart only: `Svc.ComLoggerDp` has no parameter for it.
+
+`dpCat` holds 4096 products (`DP_MAX_FILES` in
+[`DpCatalogCfg.hpp`](Operational/project/config/DpCatalogCfg.hpp), 127 by default); a product keeps its slot
+after it is sent, until it is deleted. A product written before `BUILD_CATALOG` is not added to the catalog
+until the next build. The start-up row of the sequence scheduler builds it (see Sequences).
 
 ### Telemetry
 
@@ -184,8 +195,8 @@ constant `TELEMETRY_SECTION_DEFAULTS` of
 [`TlmPacketizerCfg.fpp`](Operational/project/config/TlmPacketizerCfg.fpp), which is also the default of
 parameter `SECTION_CONFIGS`; the packetizer runs at 1 Hz. "On change" below means that a channel of the packet
 was written since the last send, whether or not its value differs; several channels are written every second,
-so most health and operations packets are sent at their shortest interval. `tlmLoggerDp` drops the recorded
-section until recording is started with `StartComDp`.
+so most health and operations packets are sent at their shortest interval. `tlmLoggerDp` records the recorded
+section from start-up.
 
 | Group | Content | Realtime | Recorded |
 | --- | --- | --- | --- |

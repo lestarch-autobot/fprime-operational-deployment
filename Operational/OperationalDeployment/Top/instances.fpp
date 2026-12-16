@@ -102,29 +102,31 @@ module Operational {
     """
   }
 
-  @ Records the event packets as data products. Start it with a priority ahead of the pictures (5)
+  @ Records the event packets as data products, with a priority ahead of the pictures (10)
   instance eventLoggerDp: Svc.ComLoggerDp base id 0x10006000 \
     queue size 100 \
     stack size Default.STACK_SIZE \
     priority 19 \
   {
     phase Fpp.ToCpp.Phases.configComponents """
-    // Recording is off at start. A container that is not full is sent after 120 s without an event
-    Operational::eventLoggerDp.configure(false, 0, 0, 120);
+    // Recording from start: 100 events per container, priority 5. A container that is not full is sent after
+    // 120 s without an event
+    Operational::eventLoggerDp.configure(true, 100, 5, 120);
     """
   }
 
-  @ Records the recorded section of the telemetry packets as data products. Start it with a priority behind
-  @ the pictures (20)
+  @ Records the recorded section of the telemetry packets as data products, with a priority behind the
+  @ pictures (10)
   instance tlmLoggerDp: Svc.ComLoggerDp base id 0x1000A000 \
     queue size 100 \
     stack size Default.STACK_SIZE \
     priority 18 \
   {
     phase Fpp.ToCpp.Phases.configComponents """
-    // Recording is off at start. A container that is not full is sent after 120 s without a packet: more than
+    // Recording from start: 100 packets per container, priority 20. A container that is not full is sent after
+    // 120 s without a packet: more than
     // the longest interval of the recorded telemetry (60 s), so that a quiet system fills its containers
-    Operational::tlmLoggerDp.configure(false, 0, 0, 120);
+    Operational::tlmLoggerDp.configure(true, 100, 20, 120);
     """
   }
 
