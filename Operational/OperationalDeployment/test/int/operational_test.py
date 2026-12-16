@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 
 import pytest
 from fprime_gds.common.testing_fw import predicates
@@ -24,6 +25,28 @@ hardware = pytest.mark.skipif(not HARDWARE, reason="OPERATIONAL_HARDWARE is not 
 
 def command(api, name, args=None, timeout=TIMEOUT_S):
     api.send_and_assert_command(name, args or [], max_delay=timeout)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def open_link(fprime_test_api_session):
+    """The downlink is closed at start-up (comStub parameter START_LINK): open it before the tests"""
+    fprime_test_api = fprime_test_api_session
+    fprime_test_api.send_command("Operational.comStub.SET_LINK", ["OPEN"])
+    fprime_test_api.await_event("CdhCore.cmdDisp.OpCodeCompleted", timeout=TIMEOUT_S)
+
+
+def test_link_closed_queues_the_downlink(fprime_test_api):
+    """Closed, comStub lets nothing down and the events queue; opened, the queued events arrive in order"""
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("Operational.comStub.SET_LINK", ["CLOSED"])
+    time.sleep(3)  # the frame in the aggregator when the link closed goes out or is refused
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("CdhCore.cmdDisp.CMD_NO_OP")
+    assert fprime_test_api.await_event("CdhCore.cmdDisp.NoOpReceived", timeout=5) is None
+    fprime_test_api.send_command("Operational.comStub.SET_LINK", ["OPEN"])
+    fprime_test_api.assert_event_sequence(
+        ["CdhCore.cmdDisp.NoOpReceived", "Operational.comStub.LinkOpened"], timeout=TIMEOUT_S
+    )
 
 
 def test_noop(fprime_test_api):

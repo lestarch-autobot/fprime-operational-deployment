@@ -17,6 +17,7 @@ telemetry packets OperationalPackets {
   packet Errors id 1 group 1 {
     CdhCore.cmdDisp.CommandErrors
     CdhCore.cmdDisp.CommandsDropped
+    Operational.comStub.FramesFailed
     CdhCore.events.EventsDropped
     CdhCore.$health.PingLateWarnings
     Operational.rateGroup_10Hz.RgCycleSlips
@@ -86,6 +87,8 @@ telemetry packets OperationalPackets {
   @ Evidence that commanding, sequencing, the scheduler and the camera are alive
   packet Liveness id 4 group 1 {
     CdhCore.cmdDisp.CommandsDispatched
+    Operational.comStub.Link
+    Operational.comStub.FramesRefused
     Operational.seqDispatcher.sequencersAvailable
     Operational.wasmSeq1.ControllerState
     Operational.wasmSeq1.InterpreterState

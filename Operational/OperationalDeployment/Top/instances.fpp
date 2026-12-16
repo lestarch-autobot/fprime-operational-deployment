@@ -144,8 +144,9 @@ module Operational {
 
   instance comDriver: Drv.TcpClient base id 0x10014000
 
-  @ Com adapter between the TM/TC framing and the TCP driver
-  instance comStub: Svc.ComStub base id 0x10015000
+  @ Com adapter between the TM/TC framing and the TCP driver, with a commanded link state: closed (the start-up
+  @ state, parameter START_LINK), it refuses each frame as a radio with no link, and the downlink queues
+  instance comStub: Operational.GatedComStub base id 0x10015000
 
   @ Event packets to the downlink queue and to eventLoggerDp
   instance eventSplitter: Svc.ComSplitter base id 0x10016000

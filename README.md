@@ -13,7 +13,7 @@ be run for long periods against a ground system and exercises:
 | Data product compression | `DpCompression.Subtopology` (zlib deflate), requested by the containers of `Operational.sensorDataProducer` |
 | Recording of packets | Two `Svc.ComLoggerDp`: `Operational.eventLoggerDp`, fed by a splitter on the event packets, and `Operational.tlmLoggerDp`, fed by the recorded section of `CdhCore.tlmSend`. Separate products, so that each has its own downlink priority |
 | File transfer | `FileHandlingCfdp.Subtopology` (CFDP class 1 and 2); `DpCatalog` downlinks products through it |
-| Communication | `Drv.TcpClient` + `Svc.ComStub` + `ComCcsds.FramingSubtopology` (CCSDS TM frames down, TC frames up) |
+| Communication | `Drv.TcpClient` + `Operational.GatedComStub` (a fork of `Svc.ComStub` with a commanded link state) + `ComCcsds.FramingSubtopology` (CCSDS TM frames down, TC frames up) |
 | Link | [fprime-link-emulator](https://github.com/lestarch-autobot/fprime-link-emulator) between the deployment and the ground: a lunar link profile on hardware, full width and lossless for the native run |
 
 The project and the deployment were generated with `fprime-util new --project` / `--deployment`.
@@ -113,6 +113,24 @@ previous run rather than deleting it.
 The project raises `FW_CMD_STRING_MAX_SIZE` from 40 to 200 (`FpConstants.fpp`). With the default, a command
 with a longer string argument fails with `FORMAT_ERROR`, which includes `cfdpManager.SendFile` of a data
 product (`DpCat/Dp_<id>_<seconds>_<microseconds>.fdp` is 42 characters).
+
+### Downlink gate
+
+`Operational.comStub` (`Operational.GatedComStub`, [SDD](Operational/Components/GatedComStub/docs/sdd.md)) sits
+just before the TCP driver, where a radio would be, and has a commanded link state. Closed, it refuses each
+frame and reports `FAILURE`, as a radio with no link: nothing goes down, `ComQueue` queues events (200) and
+telemetry (500), and a full queue drops its oldest packet (`ComCcsdsConfig.QueueDropOldest`). Opened, it
+reports `SUCCESS` and the queues drain. The uplink is passed in both states, so `SET_LINK` is accepted while
+closed; its response and every other packet wait for the opening.
+
+```text
+Operational.comStub.SET_LINK OPEN      # or CLOSED
+```
+
+The link is **closed at start-up** (parameter `START_LINK`, default `CLOSED`): no telemetry is seen on the
+ground until `SET_LINK OPEN` is sent or a scheduled sequence sends it. The packets of the frame refused at a
+closing are lost (`Svc.ComAggregator` discards a failed frame); on the bench that frame held `LinkClosed` and
+the response to `SET_LINK CLOSED`, so the ground sees neither.
 
 ### Sequences
 

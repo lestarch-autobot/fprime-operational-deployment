@@ -35,6 +35,15 @@ module ComCcsdsConfig {
         constant file        = 1
     }
 
+    @ Whether each queue drops its oldest message when full (true) or the incoming one (false). Events and
+    @ telemetry queue while the downlink is closed (comStub), and the latest are wanted when it opens; a file
+    @ PDU is lost either way, so the file queue keeps the default.
+    module QueueDropOldest {
+        constant events      = true
+        constant tlm         = true
+        constant file        = false
+    }
+
     # Aggregator configuration constants
     module Aggregator {
         @ Size in bytes of every aggregate emitted by the aggregator instance: the TM Transfer Frame Data Field.
