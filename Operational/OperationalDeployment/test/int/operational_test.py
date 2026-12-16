@@ -65,6 +65,14 @@ def test_telemetry(fprime_test_api):
     fprime_test_api.assert_telemetry("CdhCore.cmdDisp.CommandsDispatched", timeout=TIMEOUT_S)
 
 
+def test_boot_count(fprime_test_api):
+    """The start count is in the realtime Liveness packet, with the status of its file"""
+    count = fprime_test_api.assert_telemetry("Operational.bootCounter.BootCount", timeout=TIMEOUT_S).get_val()
+    assert count >= 1
+    status = fprime_test_api.assert_telemetry("Operational.bootCounter.Status", timeout=TIMEOUT_S).get_val()
+    assert status in ("OK", "NEW_FILE")
+
+
 @pytest.mark.parametrize("logger, priority", [("eventLoggerDp", 5), ("tlmLoggerDp", 20)])
 def test_com_logger_dp(fprime_test_api, logger, priority):
     """Each recorder stores its packets (events, recorded telemetry) into data products that DpWriter stores"""

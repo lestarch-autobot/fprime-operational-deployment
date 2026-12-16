@@ -60,6 +60,7 @@ module Operational {
     instance timer
     instance comDriver
     instance comStub
+    instance bootCounter
     instance seqDispatcher
     instance wasmSeq1
     instance wasmSeq2
@@ -245,6 +246,7 @@ module Operational {
       rateGroup_0_25Hz.RateGroupMemberOut[3] -> DataProducts.dpMgr.schedIn
       rateGroup_0_25Hz.RateGroupMemberOut[4] -> NmeaGps.bufferManager.schedIn
       rateGroup_0_25Hz.RateGroupMemberOut[5] -> DpCompression.dpZLibCompressorBufferManager.schedIn
+      rateGroup_0_25Hz.RateGroupMemberOut[6] -> bootCounter.run
     }
 
     connections Sequencers {

@@ -90,6 +90,8 @@ telemetry packets OperationalPackets {
 
   @ Evidence that commanding, sequencing, the scheduler and the camera are alive
   packet Liveness id 4 group 1 {
+    Operational.bootCounter.BootCount
+    Operational.bootCounter.Status
     CdhCore.cmdDisp.CommandsDispatched
     Operational.comStub.Link
     Operational.comStub.FramesRefused

@@ -114,6 +114,16 @@ The project raises `FW_CMD_STRING_MAX_SIZE` from 40 to 200 (`FpConstants.fpp`). 
 with a longer string argument fails with `FORMAT_ERROR`, which includes `cfdpManager.SendFile` of a data
 product (`DpCat/Dp_<id>_<seconds>_<microseconds>.fdp` is 42 characters).
 
+### Restart detection
+
+`Operational.bootCounter` (`Operational.BootCounter`, [SDD](Operational/Components/BootCounter/docs/sdd.md))
+counts the starts of the software in `bootCount.dat`. The file is read, incremented and written once at
+start-up; the count is then held in memory and sent as `BootCount` and `Status` in the realtime `Liveness`
+packet. The ground sees a restart as a changed `BootCount` at its next contact. This does not depend on a
+stored product, on start-up events surviving the drop-oldest queue of a long closed period, or on a FATAL
+being recorded: a FATAL ends the process 1 s later and may never reach a product, and a ground that ignores a
+reused CFDP transaction number (issue 10) would not receive that product anyway.
+
 ### Downlink gate
 
 `Operational.comStub` (`Operational.GatedComStub`, [SDD](Operational/Components/GatedComStub/docs/sdd.md)) sits
