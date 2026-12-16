@@ -162,8 +162,13 @@ def _plan_morning(args) -> int:
         timing = opsplan.Timing(
             start_delay_s=args.start_delay, end_lead_s=args.end_lead, not_before_s=args.not_before
         )
-        now = None if args.run_at is None else int(dt.datetime.fromisoformat(args.run_at).timestamp())
-        source, writes, state = opsplan.plan_morning(
+        now = None
+        if args.run_at is not None:
+            run_at = dt.datetime.fromisoformat(args.run_at)
+            if run_at.tzinfo is None:
+                raise opsplan.PlanError("--run-at needs a UTC offset, such as 2026-12-16T07:45:00-08:00")
+            now = int(run_at.timestamp())
+        source, writes, state, gone = opsplan.plan_morning(
             args.plan, args.state, dt.date.fromisoformat(args.day), args.days, args.collect_at, timing, now
         )
         _, zone = opsplan.load_passes(args.plan)
@@ -173,6 +178,8 @@ def _plan_morning(args) -> int:
     args.output.write_text(source, encoding="utf-8")
     opsplan.store_state(args.state, state)
     print(opsplan.listing(writes, zone))
+    for index, item in gone:
+        print(f"disabled: {item.table} row {index}, {item.name} is no longer planned")
     print(f"{len(writes)} rows -> {args.output}; tables recorded in {args.state}")
     return 0
 

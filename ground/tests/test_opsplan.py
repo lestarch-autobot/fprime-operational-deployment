@@ -36,7 +36,9 @@ def _epoch(day, hour, minute=0, second=0):
 
 def _morning(tmp_path, plan, day, days=3):
     state_path = tmp_path / "state.json"
-    source, writes, state = opsplan.plan_morning(plan, state_path, dt.date(2026, 12, day), days, NINE, TIMING)
+    source, writes, state, _gone = opsplan.plan_morning(
+        plan, state_path, dt.date(2026, 12, day), days, NINE, TIMING
+    )
     opsplan.store_state(state_path, state)
     return source, writes, state
 
@@ -168,3 +170,64 @@ def test_a_state_file_of_another_shape_is_rejected(tmp_path):
     path.write_text(json.dumps({"version": 1, "tables": {"pass": {"0": {"name": "x", "due": 1, "file": "f"}}, "collect": {}}}))
     with pytest.raises(opsplan.PlanError, match="outside"):
         opsplan.load_state(path)
+
+
+def test_rows_no_longer_planned_are_disabled_and_freed(tmp_path):
+    state_path = tmp_path / "state.json"
+    day = dt.date(2026, 12, 16)
+    _, _, state, gone = opsplan.plan_morning(_plan(tmp_path, shorts=2), state_path, day, 2, NINE, TIMING)
+    assert gone == []
+    opsplan.store_state(state_path, state)
+    # the plan is written again with one short pass a day, and the collection run moves to 10:00
+    source, _writes, state, gone = opsplan.plan_morning(
+        _plan(tmp_path, shorts=1), state_path, day, 2, [dt.time(10, 0)], TIMING
+    )
+    assert sorted(item.name for _, item in gone) == [
+        "2026-12-16-collect-0900",
+        "2026-12-16-short-2-end",
+        "2026-12-16-short-2-start",
+        "2026-12-17-collect-0900",
+        "2026-12-17-short-2-end",
+        "2026-12-17-short-2-start",
+    ]
+    for index, item in gone:
+        scheduler = opsplan.TABLES[item.table]["scheduler"]
+        assert f"Operational.{scheduler}.SET_ROW_ENABLED({index}, Dict::Fw::Enabled::DISABLED);" in source
+    held = {row["name"] for table in state["tables"].values() for row in table.values()}
+    assert not held & {item.name for _, item in gone}
+    # a row of a day outside the days planned is left alone
+    opsplan.store_state(state_path, state)
+    _, _, _, gone = opsplan.plan_morning(_plan(tmp_path, shorts=1), state_path, day, 1, [dt.time(10, 0)], TIMING)
+    assert gone == []
+
+
+def test_a_plan_with_no_collection_run_writes_the_passes_only(tmp_path):
+    _, writes, _, _ = opsplan.plan_morning(
+        _plan(tmp_path), tmp_path / "s.json", dt.date(2026, 12, 16), 1, None, TIMING
+    )
+    assert {item.table for _, item in writes} == {"pass"}
+
+
+def test_overlapping_passes_and_unsafe_names_are_refused(tmp_path):
+    def write(passes):
+        path = tmp_path / "bad.json"
+        path.write_text(json.dumps({"pass_plan": 1, "timezone": "America/Los_Angeles", "passes": passes}))
+        return path
+
+    one = {"name": "a", "kind": "short", "start": "2026-12-16T10:00:00-08:00", "end": "2026-12-16T10:30:00-08:00"}
+    with pytest.raises(opsplan.PlanError, match="starts before"):
+        opsplan.load_passes(write([one, {**one, "name": "b", "start": "2026-12-16T10:20:00-08:00"}]))
+    with pytest.raises(opsplan.PlanError, match="pass name"):
+        opsplan.load_passes(write([{**one, "name": "a\n    panic!();"}]))
+
+
+def test_collection_runs_are_checked_before_any_row_is_taken(tmp_path):
+    plan, day = _plan(tmp_path), dt.date(2026, 12, 16)
+    times = [dt.time(hour, 0) for hour in range(9, 18)]
+    with pytest.raises(opsplan.PlanError, match="exceed"):
+        opsplan.plan_morning(plan, tmp_path / "s.json", day, 2, times, TIMING)
+    # the same time given twice is one run
+    _, writes, _, _ = opsplan.plan_morning(plan, tmp_path / "s.json", day, 1, NINE + NINE, TIMING)
+    assert [item.table for _, item in writes].count("collect") == 1
+    with pytest.raises(opsplan.PlanError, match="does not exist"):
+        opsplan.activities([], ZONE, dt.date(2026, 3, 8), 1, [dt.time(2, 30)], TIMING)

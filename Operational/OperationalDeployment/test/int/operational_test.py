@@ -209,10 +209,28 @@ def test_morning_sequence_schedules_a_pass(fprime_test_api):
     fprime_test_api.clear_histories()
     fprime_test_api.send_command("CdhCore.cmdDisp.CMD_NO_OP")
     assert fprime_test_api.await_event("CdhCore.cmdDisp.NoOpReceived", timeout=5) is None
+    # A product written after the pass: the event recorder closes its container. It must wait for the next pass
+    # (a container just started may be empty, so a second one is started, filled by a no-op and closed)
+    for name, args in (("StopComDp", []), ("StartComDp", [100, 5]), ("StopComDp", [])):
+        fprime_test_api.send_command(f"Operational.eventLoggerDp.{name}", args)
+        fprime_test_api.send_command("CdhCore.cmdDisp.CMD_NO_OP")
+        time.sleep(3)
+    time.sleep(5)
     fprime_test_api.send_command("Operational.comStub.SET_LINK", ["OPEN"])
     fprime_test_api.assert_event_sequence(
-        ["CdhCore.cmdDisp.NoOpReceived", "Operational.comStub.LinkOpened"], timeout=TIMEOUT_S
+        ["CdhCore.cmdDisp.NoOpReceived", "DataProducts.dpCat.DpFileAdded", "Operational.comStub.LinkOpened"],
+        timeout=TIMEOUT_S,
     )
+    time.sleep(5)
+    names = [event.get_template().get_full_name() for event in fprime_test_api.get_event_test_history().retrieve()]
+    assert "DataProducts.dpCat.SendingProduct" not in names, "the catalog restarted with the link closed"
+    command(fprime_test_api, "Operational.eventLoggerDp.StartComDp", [100, 5])
+    # The next pass starts the catalog: it is not already sending. The GDS has no CFDP entity, so the file
+    # itself does not complete here; the bench run shows that
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "DataProducts.dpCat.START_XMIT_CATALOG", ["NO_WAIT", "False"])
+    fprime_test_api.assert_event("DataProducts.dpCat.SendingProduct", timeout=TIMEOUT_S)
+    command(fprime_test_api, "DataProducts.dpCat.STOP_XMIT_CATALOG")
 
 
 @hardware

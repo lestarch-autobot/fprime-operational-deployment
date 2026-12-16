@@ -173,7 +173,7 @@ The link is open only during passes, and flight software is told of them a few d
 | Pass plan | `fprime-link-emulator-plan` | Each day a morning pass (about 10 min), 0 to 3 short passes (15 to 30 min) and an evening pass (60 to 90 min), at seeded random times. The emulator loads the plan as its schedule and discards everything outside a pass |
 | Morning sequence | `fprime-operational-ground plan-morning` | Reads the same plan and writes `seq/src/bin/morning.rs`: one `SET_ROW` for each row of the next 3 days, then `SAVE_TABLE` of both schedulers |
 | Upload and run | the operator, in the morning pass | Uplinks `morning.wasm` by CFDP class 2, then commands `seqDispatcher.RUN` |
-| Pass start | `seqScheduler`, 5 s after the pass starts | `pass_open.wasm` (morning: `SET_LINK OPEN` only) or `pass_start.wasm` (`SET_LINK OPEN`, then `START_XMIT_CATALOG`, which stays active) |
+| Pass start | `seqScheduler`, 5 s after the pass starts | `pass_open.wasm` (morning: `SET_LINK OPEN` only) or `pass_start.wasm` (`SET_LINK OPEN`, then `START_XMIT_CATALOG`) |
 | Pass end | `seqScheduler`, 90 s before the pass ends | `pass_end.wasm`: `STOP_XMIT_CATALOG`, 60 s for the file in flight, `SET_LINK CLOSED` |
 | Collection run | `collectScheduler`, at `--collect-at` | `timelapse.wasm` on `collectSeq`, which it holds for 8 hours; the passes run on `schedulerSeq` meanwhile |
 
@@ -202,6 +202,7 @@ What the base does not provide, and what is done instead:
 | --- | --- | --- |
 | The sequence finds the next free row, and the table is a circular buffer on board | Nothing tells a sequence which rows are free, and no command adds a row without an index ([issue 7](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/7)) | The ground keeps a copy of both tables (`ops-tables.json`) and writes each row index into the sequence: an empty row first, else the row whose time passed longest ago. A row still to come is never taken. `DUMP_TABLE` is the check of the copy |
 | The morning sequence runs when its upload completes | `CfdpManager` does not announce a received file, so `Svc.FileDispatcher` cannot be used ([issue 8](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/8)) | The operator sends `seqDispatcher.RUN` after the uplink |
+| The catalog keeps sending what is written during a pass, and stops for good at its end | `STOP_XMIT_CATALOG` does not clear `remainActive`: the next product written restarts the catalog into the closed link, and the next `pass_start` then fails ([issue 9](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/9)) | `pass_start` starts the catalog with `remainActive` false: a product written after the catalog finishes waits for the next pass |
 | The end sequence waits until the catalog is idle | `STOP_XMIT_CATALOG` returns before the file in flight ends, and no channel reports idle | A fixed wait of 60 s |
 
 - A row is found by the name of its activity, so running `plan-morning` again for the same day writes the same

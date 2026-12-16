@@ -14,7 +14,7 @@ fn the_morning_pass_opens_the_link_only(t: Test) {
 #[fprime_test(sequence = "pass_start")]
 fn a_data_pass_opens_the_link_then_starts_the_catalog(t: Test) {
     t.expect_command(Operational.comStub.SET_LINK(OPEN));
-    t.expect_command(DataProducts.dpCat.START_XMIT_CATALOG(NO_WAIT, true));
+    t.expect_command(DataProducts.dpCat.START_XMIT_CATALOG(NO_WAIT, false));
     t.expect_event_containing("pass_start: link open, catalog downlink started");
 
     t.expect_ok();
