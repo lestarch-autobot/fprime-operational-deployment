@@ -130,7 +130,8 @@ Operational.comStub.SET_LINK OPEN      # or CLOSED
 The link is **closed at start-up** (parameter `START_LINK`, default `CLOSED`): no telemetry is seen on the
 ground until `SET_LINK OPEN` is sent or a scheduled sequence sends it. The packets of the frame refused at a
 closing are lost (`Svc.ComAggregator` discards a failed frame); on the bench that frame held `LinkClosed` and
-the response to `SET_LINK CLOSED`, so the ground sees neither.
+the response to `SET_LINK CLOSED`, so neither arrives in realtime. Events are recorded ahead of the queue, so `LinkClosed` and the
+`OpCodeCompleted` of the command are in the event data product and come down with the catalog.
 
 ### Sequences
 

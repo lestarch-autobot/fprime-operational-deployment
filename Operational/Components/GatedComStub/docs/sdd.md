@@ -33,7 +33,7 @@ The asynchronous driver ports of `Svc.ComStub` are removed.
 | Command | `SET_LINK(state)` | Open or close the downlink. Its response is queued like any packet while the link is closed |
 | Parameter | `START_LINK` | Link state at start-up, default `CLOSED` |
 | Event | `LinkOpened(framesRefused)` | The link changed to open; frames refused while it was closed |
-| Event | `LinkClosed` | The link changed to closed. With `Svc.ComAggregator` above, it is usually in the frame refused at the closing and is then never seen on the ground; `FramesRefused` and `LinkOpened` show that the link was closed |
+| Event | `LinkClosed` | The link changed to closed. With `Svc.ComAggregator` above, it is usually in the frame refused at the closing and is then not seen in the realtime downlink; a deployment that records events ahead of the queue still has it in the recording |
 | Telemetry | `Link` | Link state, written at each `SET_LINK` and at start-up |
 | Telemetry | `FramesRefused` | Frames refused since start-up because the link was closed |
 | Telemetry | `FramesFailed` | Frames the driver failed to send since start-up |
