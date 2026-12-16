@@ -19,6 +19,7 @@ module Operational {
     tlmLoggerDp
     seqScheduler
     collectScheduler
+    dpBurst
   }
 
   @ Index of each sequencer on seqDispatcher
@@ -61,6 +62,7 @@ module Operational {
     instance comDriver
     instance comStub
     instance bootCounter
+    instance dpBurst
     instance seqDispatcher
     instance wasmSeq1
     instance wasmSeq2
@@ -190,6 +192,12 @@ module Operational {
       DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.seqScheduler] -> DataProducts.dpBufferManager.bufferGetCallee
       DataProducts.dpMgr.productSendOut[Ports_DataProducts.seqScheduler] -> DataProducts.dpBufferAccumulator.bufferSendInFill
 
+      # Test bursts of products
+      dpBurst.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.dpBurst]
+      dpBurst.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.dpBurst]
+      DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.dpBurst] -> DataProducts.dpBufferManager.bufferGetCallee
+      DataProducts.dpMgr.productSendOut[Ports_DataProducts.dpBurst] -> DataProducts.dpBufferAccumulator.bufferSendInFill
+
       collectScheduler.productGetOut -> DataProducts.dpMgr.productGetIn[Ports_DataProducts.collectScheduler]
       collectScheduler.productSendOut -> DataProducts.dpMgr.productSendIn[Ports_DataProducts.collectScheduler]
       DataProducts.dpMgr.bufferGetOut[Ports_DataProducts.collectScheduler] -> DataProducts.dpBufferManager.bufferGetCallee
@@ -220,6 +228,7 @@ module Operational {
       rateGroup_10Hz.RateGroupMemberOut[6] -> Bmp280.bmpManager.run
       rateGroup_10Hz.RateGroupMemberOut[7] -> MpuImu.imuManager.run
       rateGroup_10Hz.RateGroupMemberOut[8] -> collectSeq.checkTimers
+      rateGroup_10Hz.RateGroupMemberOut[9] -> dpBurst.run
 
       # 1Hz rate group
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_1Hz] -> rateGroup_1Hz.CycleIn

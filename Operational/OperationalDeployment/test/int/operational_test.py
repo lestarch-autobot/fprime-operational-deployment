@@ -108,7 +108,8 @@ def test_catalog(fprime_test_api):
     """DpCatalog builds a catalog of the stored products"""
     fprime_test_api.clear_histories()
     command(fprime_test_api, "DataProducts.dpCat.BUILD_CATALOG")
-    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", timeout=TIMEOUT_S)
+    # start=0: the event may arrive before the command is seen to complete
+    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", start=0, timeout=TIMEOUT_S)
 
 
 def test_telemetry_packets(fprime_test_api):
@@ -269,3 +270,22 @@ def test_sensors(fprime_test_api):
     assert 0.7 < gravity < 1.3
     gps = fprime_test_api.assert_telemetry("NmeaGps.gpsManager.Reading", timeout=TIMEOUT_S).get_val()
     assert -90 <= gps["latitude"] <= 90 and -180 <= gps["longitude"] <= 180
+
+
+def test_dp_burst(fprime_test_api):
+    """A burst of products arriving together is written and catalogued: no product is lost, flight goes on"""
+    # The catalog is built, so that it takes each product as it is written
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "DataProducts.dpCat.BUILD_CATALOG")
+    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", start=0, timeout=3 * TIMEOUT_S)
+    time.sleep(2)  # the events of the build are still arriving
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "Operational.dpBurst.BURST", [10, 4096, 20])
+    complete = fprime_test_api.await_event("Operational.dpBurst.BurstComplete", start=0, timeout=TIMEOUT_S)
+    # all 10 in the tick that started the burst: none waited for a buffer
+    assert complete is not None and [arg.val for arg in complete.get_args()[1:]] == [10, 1, 0], complete
+    for name in ("DataProducts.dpWriter.FileWritten", "DataProducts.dpCat.DpFileAdded"):
+        fprime_test_api.await_event_count(10, fprime_test_api.get_event_pred(name), start=0, timeout=TIMEOUT_S)
+    command(fprime_test_api, "CdhCore.cmdDisp.CMD_NO_OP")
+    for event in fprime_test_api.get_event_test_history().retrieve():
+        assert str(event.get_severity()) != "EventSeverity.FATAL", event

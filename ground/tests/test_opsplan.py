@@ -3,6 +3,7 @@ import json
 from zoneinfo import ZoneInfo
 
 import pytest
+import yaml
 
 from fprime_operational_ground import opsplan
 
@@ -48,11 +49,11 @@ def test_each_pass_gets_a_start_and_an_end_row_inside_the_pass(tmp_path):
     rows = {item.name: (index, item) for index, item in writes}
     # The start row of the morning pass in progress is past and is not written
     assert "2026-12-16-morning-start" not in rows
-    assert rows["2026-12-16-morning-end"][1].due == _epoch(16, 8, 10) - 90
+    assert rows["2026-12-16-morning-end"][1].due == _epoch(16, 8, 10) - 15
     assert rows["2026-12-16-short-1-start"][1].due == _epoch(16, 11) + 5
     assert rows["2026-12-16-short-1-start"][1].file == "pass_start.wasm"
     assert rows["2026-12-16-short-1-end"][1].file == "pass_end.wasm"
-    assert rows["2026-12-16-evening-end"][1].due == _epoch(16, 19, 15) - 90
+    assert rows["2026-12-16-evening-end"][1].due == _epoch(16, 19, 15) - 15
     assert rows["2026-12-16-collect-0900"][1] == opsplan.Activity(
         "collect", "2026-12-16-collect-0900", _epoch(16, 9), "timelapse.wasm"
     )
@@ -154,15 +155,29 @@ def test_an_invalid_plan_is_rejected(tmp_path, document):
 
 def test_a_pass_shorter_than_its_margins_is_rejected(tmp_path):
     path = tmp_path / "plan.json"
-    passes = [{"name": "m", "kind": "morning", "start": "2026-12-16T08:00:00-08:00", "end": "2026-12-16T08:01:00-08:00"}]
+    passes = [{"name": "m", "kind": "morning", "start": "2026-12-16T08:00:00-08:00", "end": "2026-12-16T08:00:15-08:00"}]
     path.write_text(json.dumps({"pass_plan": 1, "timezone": "America/Los_Angeles", "passes": passes}))
     with pytest.raises(opsplan.PlanError, match="shorter"):
         opsplan.plan_morning(path, tmp_path / "s.json", dt.date(2026, 12, 16), 1, [], TIMING, now=0)
 
 
-def test_an_end_lead_inside_the_wait_of_the_end_sequence_is_rejected():
+def test_an_end_lead_of_zero_is_rejected():
     with pytest.raises(opsplan.PlanError):
-        opsplan.Timing(end_lead_s=60)
+        opsplan.Timing(end_lead_s=0)
+
+
+def test_the_loop_and_an_early_radio_stop_do_not_move_the_rows(tmp_path):
+    """Flight is told the planned end only: the radio stop of the emulator is a surprise to it"""
+    path = _plan(tmp_path)
+    plain = opsplan.activities(*opsplan.load_passes(path), dt.date(2026, 12, 16), 2, [], opsplan.Timing())
+    document = yaml.safe_load(path.read_text())
+    for item in document["passes"]:
+        item["loop"] = "closed"
+        if item["kind"] != "morning":
+            start = dt.datetime.fromisoformat(item["start"])
+            item["radio_end"] = (start + dt.timedelta(minutes=5)).isoformat()
+    path.write_text(yaml.safe_dump(document))
+    assert opsplan.activities(*opsplan.load_passes(path), dt.date(2026, 12, 16), 2, [], opsplan.Timing()) == plain
 
 
 def test_a_state_file_of_another_shape_is_rejected(tmp_path):
@@ -283,3 +298,38 @@ def test_row_wanted_again_is_no_longer_disabled(tmp_path):
     _, _, state, gone = opsplan.plan_morning(_plan(tmp_path, shorts=2), state_path, day, 2, NINE, TIMING)
     assert gone == []
     assert not any(row.get("withdrawn") for table in state["tables"].values() for row in table.values())
+
+
+def test_bursts_run_while_the_catalog_is_sent_and_while_the_link_is_closed(tmp_path):
+    passes, zone = opsplan.load_passes(_plan(tmp_path))
+    wanted = opsplan.activities(passes, zone, dt.date(2026, 12, 16), 2, [], TIMING, bursts=True)
+    bursts = {item.name: item for item in wanted if item.file == "burst.wasm"}
+    assert sorted(bursts) == [
+        "2026-12-16-evening-burst",
+        "2026-12-16-morning-gap-burst",
+        "2026-12-17-evening-burst",
+        "2026-12-17-morning-gap-burst",
+    ]
+    assert all(item.table == "pass" for item in bursts.values())
+    # in the pass: after the start row, before the end row
+    assert bursts["2026-12-16-evening-burst"].due == _epoch(16, 18, 2)
+    # between passes: midway from the end of the morning pass (08:10) to the next pass (11:00)
+    assert bursts["2026-12-16-morning-gap-burst"].due == _epoch(16, 9, 35)
+    # without the option the rows are those of before
+    plain = opsplan.activities(passes, zone, dt.date(2026, 12, 16), 2, [], TIMING)
+    assert plain == [item for item in wanted if item.file != "burst.wasm"]
+
+
+def test_three_days_of_the_most_passes_with_bursts_fit_the_table(tmp_path):
+    passes, zone = opsplan.load_passes(_plan(tmp_path, shorts=3))
+    wanted = opsplan.activities(passes, zone, dt.date(2026, 12, 16), 3, [], TIMING, bursts=True)
+    table = opsplan.TABLES["pass"]
+    assert len([item for item in wanted if item.table == "pass"]) == 36 <= table["rows"] - table["reserved"]
+
+
+def test_an_evening_pass_that_ends_before_its_burst_is_refused(tmp_path):
+    passes, zone = opsplan.load_passes(_plan(tmp_path))
+    with pytest.raises(opsplan.PlanError, match="burst"):
+        opsplan.activities(passes, zone, dt.date(2026, 12, 16), 1, [], opsplan.Timing(burst_delay_s=75 * 60), True)
+    with pytest.raises(opsplan.PlanError, match="burst_delay_s"):
+        opsplan.Timing(burst_delay_s=5)

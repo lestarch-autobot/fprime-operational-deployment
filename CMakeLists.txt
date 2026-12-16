@@ -15,9 +15,5 @@ include("${CMAKE_CURRENT_LIST_DIR}/lib/fprime/cmake/FPrime.cmake")
 fprime_setup_included_code()
 
 
-# RpiCamera: sizes the buffers of the standard DataProducts subtopology for JPEG images.
-# A configuration override, so it is registered before the modules that use it.
-add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/lib/fprime-sensors/fprime-sensors/RpiCamera/Subtopology/DataProductsConfig")
-
 # This includes project-wide objects
 add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Operational")

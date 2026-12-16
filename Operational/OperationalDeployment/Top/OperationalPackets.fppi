@@ -173,6 +173,10 @@ telemetry packets OperationalPackets {
     DataProducts.dpWriter.NumSuccessfulWrites
     Operational.eventLoggerDp.NumBuffersLogged
     Operational.tlmLoggerDp.NumBuffersLogged
+    Operational.dpBurst.Bursts
+    Operational.dpBurst.ProductsWritten
+    Operational.dpBurst.Remaining
+    Operational.dpBurst.BufferWaits
     RpiCamera.rpiCameraManager.LastImageSize
   }
 

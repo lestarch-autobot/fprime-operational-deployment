@@ -2259,6 +2259,48 @@
     },
     {
       "kind" : "struct",
+      "qualifiedName" : "Operational.DpBurstHeader",
+      "members" : {
+        "burst" : {
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "index" : 0,
+          "annotation" : "Number of the burst since start-up, from 1"
+        },
+        "index" : {
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "index" : 1,
+          "annotation" : "Number of this product in the burst, from 0"
+        },
+        "count" : {
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "index" : 2,
+          "annotation" : "Products commanded for the burst"
+        }
+      },
+      "default" : {
+        "burst" : 0,
+        "index" : 0,
+        "count" : 0
+      },
+      "annotation" : "First record of a burst product: places the product in its burst"
+    },
+    {
+      "kind" : "struct",
       "qualifiedName" : "Svc.Ccsds.Cfdp.ChannelParams",
       "members" : {
         "tmp_dir" : {
@@ -2414,23 +2456,6 @@
       "annotation" : "A bit mask for selecting the type of processing to perform on\na container before writing it to disk."
     },
     {
-      "kind" : "alias",
-      "qualifiedName" : "FwTimeContextStoreType",
-      "type" : {
-        "name" : "U8",
-        "kind" : "integer",
-        "size" : 8,
-        "signed" : false
-      },
-      "underlyingType" : {
-        "name" : "U8",
-        "kind" : "integer",
-        "size" : 8,
-        "signed" : false
-      },
-      "annotation" : "The type used to serialize a time context value"
-    },
-    {
       "kind" : "enum",
       "qualifiedName" : "Svc.VersionEnabled",
       "representationType" : {
@@ -2521,6 +2546,52 @@
         }
       ],
       "default" : "Fw.TimeComparison.LT"
+    },
+    {
+      "kind" : "enum",
+      "qualifiedName" : "Operational.DpBurstRefusal",
+      "representationType" : {
+        "name" : "I32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : true
+      },
+      "enumeratedConstants" : [
+        {
+          "name" : "COUNT",
+          "value" : 0,
+          "annotation" : "The count is 0 or above the maximum"
+        },
+        {
+          "name" : "SIZE",
+          "value" : 1,
+          "annotation" : "The size is 0 or above the maximum"
+        },
+        {
+          "name" : "BUSY",
+          "value" : 2,
+          "annotation" : "A burst is being written"
+        }
+      ],
+      "default" : "Operational.DpBurstRefusal.COUNT",
+      "annotation" : "Why a BURST command was refused"
+    },
+    {
+      "kind" : "alias",
+      "qualifiedName" : "FwTimeContextStoreType",
+      "type" : {
+        "name" : "U8",
+        "kind" : "integer",
+        "size" : 8,
+        "signed" : false
+      },
+      "underlyingType" : {
+        "name" : "U8",
+        "kind" : "integer",
+        "size" : 8,
+        "signed" : false
+      },
+      "annotation" : "The type used to serialize a time context value"
     },
     {
       "kind" : "enum",
@@ -10495,6 +10566,53 @@
       ],
       "queueFullBehavior" : "assert",
       "annotation" : "Check a table file and the sequence files it names; the table in memory and the file are not changed"
+    },
+    {
+      "name" : "Operational.dpBurst.BURST",
+      "commandKind" : "guarded",
+      "opcode" : 268550144,
+      "formalParams" : [
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Products to write, 1 to 64"
+        },
+        {
+          "name" : "size",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Fill bytes in each product, 1 to 65536"
+        },
+        {
+          "name" : "priority",
+          "type" : {
+            "name" : "FwDpPriorityType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Catalog priority of the products: a lower number is sent first"
+        }
+      ],
+      "annotation" : "Start a burst. Refused while a burst is being written."
+    },
+    {
+      "name" : "Operational.dpBurst.STOP",
+      "commandKind" : "guarded",
+      "opcode" : 268550145,
+      "formalParams" : [
+      ],
+      "annotation" : "End the burst in progress; products already written stay"
     },
     {
       "name" : "Bmp280.bmpManager.PRESSURE_OVERSAMPLING_PRM_SET",
@@ -28571,6 +28689,212 @@
       "annotation" : "The start was not counted in the file"
     },
     {
+      "name" : "Operational.dpBurst.BurstStarted",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "burst",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Number of the burst"
+        },
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Products commanded"
+        },
+        {
+          "name" : "size",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Fill bytes in each product"
+        },
+        {
+          "name" : "priority",
+          "type" : {
+            "name" : "FwDpPriorityType",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Catalog priority"
+        }
+      ],
+      "id" : 268550144,
+      "format" : "Burst {}: {} products of {} bytes at priority {}",
+      "annotation" : "A burst was started"
+    },
+    {
+      "name" : "Operational.dpBurst.BurstComplete",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "burst",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Number of the burst"
+        },
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Products written"
+        },
+        {
+          "name" : "ticks",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Rate group ticks the burst took"
+        },
+        {
+          "name" : "bufferWaits",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Ticks of those that ended for want of a product buffer"
+        }
+      ],
+      "id" : 268550145,
+      "format" : "Burst {} complete: {} products in {} ticks, {} ended waiting for a buffer",
+      "annotation" : "Every product of the burst was handed to the data product writer"
+    },
+    {
+      "name" : "Operational.dpBurst.BurstAborted",
+      "severity" : "WARNING_HI",
+      "formalParams" : [
+        {
+          "name" : "burst",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Number of the burst"
+        },
+        {
+          "name" : "written",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Products written"
+        },
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Products commanded"
+        }
+      ],
+      "id" : 268550146,
+      "format" : "Burst {} given up without a product buffer: {} of {} products written",
+      "annotation" : "No product buffer became available for too long: the burst was given up"
+    },
+    {
+      "name" : "Operational.dpBurst.BurstStopped",
+      "severity" : "ACTIVITY_HI",
+      "formalParams" : [
+        {
+          "name" : "burst",
+          "type" : {
+            "name" : "U32",
+            "kind" : "integer",
+            "size" : 32,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Number of the burst"
+        },
+        {
+          "name" : "written",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Products written"
+        },
+        {
+          "name" : "count",
+          "type" : {
+            "name" : "U16",
+            "kind" : "integer",
+            "size" : 16,
+            "signed" : false
+          },
+          "ref" : false,
+          "annotation" : "Products commanded"
+        }
+      ],
+      "id" : 268550147,
+      "format" : "Burst {} stopped: {} of {} products written",
+      "annotation" : "The burst was ended by command"
+    },
+    {
+      "name" : "Operational.dpBurst.BurstRefused",
+      "severity" : "WARNING_LO",
+      "formalParams" : [
+        {
+          "name" : "reason",
+          "type" : {
+            "name" : "Operational.DpBurstRefusal",
+            "kind" : "qualifiedIdentifier"
+          },
+          "ref" : false,
+          "annotation" : "Why"
+        }
+      ],
+      "id" : 268550148,
+      "format" : "Burst refused: {}",
+      "annotation" : "A BURST command was refused"
+    },
+    {
       "name" : "Bmp280.bmpManager.PressureOversamplingUpdated",
       "severity" : "ACTIVITY_HI",
       "formalParams" : [
@@ -31664,6 +31988,54 @@
       "annotation" : "Time of the first run after this start, in seconds: differs at each start, with or without the file"
     },
     {
+      "name" : "Operational.dpBurst.Bursts",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268550144,
+      "telemetryUpdate" : "always",
+      "annotation" : "Bursts started since start-up"
+    },
+    {
+      "name" : "Operational.dpBurst.ProductsWritten",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268550145,
+      "telemetryUpdate" : "always",
+      "annotation" : "Products handed to the data product writer since start-up"
+    },
+    {
+      "name" : "Operational.dpBurst.Remaining",
+      "type" : {
+        "name" : "U16",
+        "kind" : "integer",
+        "size" : 16,
+        "signed" : false
+      },
+      "id" : 268550146,
+      "telemetryUpdate" : "always",
+      "annotation" : "Products of the burst in progress still to write; 0 when no burst is in progress"
+    },
+    {
+      "name" : "Operational.dpBurst.BufferWaits",
+      "type" : {
+        "name" : "U32",
+        "kind" : "integer",
+        "size" : 32,
+        "signed" : false
+      },
+      "id" : 268550147,
+      "telemetryUpdate" : "always",
+      "annotation" : "Ticks, since start-up, that ended for want of a product buffer"
+    },
+    {
       "name" : "Bmp280.bmpManager.Reading",
       "type" : {
         "name" : "Bmp280.Bmp280Data",
@@ -31928,6 +32300,28 @@
       "annotation" : "One row of the current table; one record per row, in index order"
     },
     {
+      "name" : "Operational.dpBurst.Header",
+      "type" : {
+        "name" : "Operational.DpBurstHeader",
+        "kind" : "qualifiedIdentifier"
+      },
+      "array" : false,
+      "id" : 268550144,
+      "annotation" : "Places the product in its burst"
+    },
+    {
+      "name" : "Operational.dpBurst.Fill",
+      "type" : {
+        "name" : "U8",
+        "kind" : "integer",
+        "size" : 8,
+        "signed" : false
+      },
+      "array" : true,
+      "id" : 268550145,
+      "annotation" : "Fill bytes: the values 0 to 255 repeating, in records of up to 256 bytes"
+    },
+    {
       "name" : "RpiCamera.rpiCameraManager.ImageInfoRecord",
       "type" : {
         "name" : "RpiCamera.ImageInfo",
@@ -31992,6 +32386,12 @@
       "id" : 268541952,
       "defaultPriority" : 10,
       "annotation" : "Container of the current table"
+    },
+    {
+      "name" : "Operational.dpBurst.Burst",
+      "id" : 268550144,
+      "defaultPriority" : 20,
+      "annotation" : "One product of a burst"
     },
     {
       "name" : "RpiCamera.rpiCameraManager.Image",
@@ -32284,6 +32684,10 @@
             "DataProducts.dpWriter.NumSuccessfulWrites",
             "Operational.eventLoggerDp.NumBuffersLogged",
             "Operational.tlmLoggerDp.NumBuffersLogged",
+            "Operational.dpBurst.Bursts",
+            "Operational.dpBurst.ProductsWritten",
+            "Operational.dpBurst.Remaining",
+            "Operational.dpBurst.BufferWaits",
             "RpiCamera.rpiCameraManager.LastImageSize"
           ],
           "annotation" : "Data product catalog, manager, writer and com logger throughput"

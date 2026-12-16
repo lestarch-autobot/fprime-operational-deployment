@@ -31,8 +31,7 @@ NAME = re.compile(r"[A-Za-z0-9._-]{1,64}")
 START_SEQUENCE = {"morning": "pass_open.wasm", "short": "pass_start.wasm", "evening": "pass_start.wasm"}
 END_SEQUENCE = "pass_end.wasm"
 COLLECT_SEQUENCE = "timelapse.wasm"
-# pass_end.wasm waits this long between the catalog stop and the closing of the link
-PASS_END_DRAIN_S = 60
+BURST_SEQUENCE = "burst.wasm"
 
 
 class PlanError(Exception):
@@ -44,14 +43,17 @@ class Timing:
     """Margins between the pass plan and the rows of the flight tables, in seconds."""
 
     start_delay_s: int = 5  # the link is opened this long after the pass starts
-    end_lead_s: int = 90  # the end sequence starts this long before the pass ends
+    end_lead_s: int = 15  # the end sequence starts this long before the planned end of the pass
     not_before_s: int = 120  # a row due sooner than this after the morning sequence runs is not written
+    burst_delay_s: int = 120  # a burst in a pass starts this long after the pass: the catalog is sending
 
     def __post_init__(self) -> None:
         if self.start_delay_s < 0 or self.not_before_s < 0:
             raise PlanError("start_delay_s and not_before_s must not be negative")
-        if self.end_lead_s <= PASS_END_DRAIN_S:
-            raise PlanError(f"end_lead_s must be above the {PASS_END_DRAIN_S} s the end sequence waits")
+        if self.burst_delay_s <= self.start_delay_s:
+            raise PlanError("burst_delay_s must be above start_delay_s: the burst follows the start of the catalog")
+        if self.end_lead_s <= 0:
+            raise PlanError("end_lead_s must be above 0: the end sequence closes the link before the pass ends")
 
 
 @dataclass(frozen=True)
@@ -101,8 +103,13 @@ def activities(
     days: int,
     collect_at: list[dt.time],
     timing: Timing,
+    bursts: bool = False,
 ) -> list[Activity]:
-    """The rows of `days` days from `day`: a start and an end row per pass, and a row per collection run."""
+    """The rows of `days` days from `day`: a start and an end row per pass, and a row per collection run.
+
+    With `bursts`, each day also has a burst of data products while the catalog is sent (in the evening
+    pass) and one while the link is closed (midway between the morning pass and the pass after it).
+    """
     last = day + dt.timedelta(days=days)
     collect_at = sorted(set(collect_at))
     if days * len(collect_at) > TABLES["collect"]["rows"]:
@@ -118,6 +125,18 @@ def activities(
             raise PlanError(f"pass {item['name']} is shorter than the start delay and the end lead")
         wanted.append(Activity("pass", item["name"] + "-start", start, START_SEQUENCE[item["kind"]]))
         wanted.append(Activity("pass", item["name"] + "-end", end, END_SEQUENCE))
+        if not bursts:
+            continue
+        if item["kind"] == "evening":
+            due = int(item["start"].timestamp()) + timing.burst_delay_s
+            if due >= end:
+                raise PlanError(f"pass {item['name']} ends before its burst, {timing.burst_delay_s} s after its start")
+            wanted.append(Activity("pass", item["name"] + "-burst", due, BURST_SEQUENCE))
+        elif item["kind"] == "morning":
+            later = [other["start"] for other in passes if other["start"] > item["start"]]
+            if later:
+                due = (int(item["end"].timestamp()) + int(later[0].timestamp())) // 2
+                wanted.append(Activity("pass", item["name"] + "-gap-burst", due, BURST_SEQUENCE))
     for offset in range(days):
         date = day + dt.timedelta(days=offset)
         for at in collect_at:
@@ -272,6 +291,7 @@ def plan_morning(
     collect_at: list[dt.time],
     timing: Timing,
     now: int | None = None,
+    bursts: bool = False,
 ) -> tuple[str, list[tuple[int, Activity]], dict, list[tuple[int, Activity]]]:
     """Source of the morning sequence of `day`, its writes, the state after them (not yet stored), and the rows
     it disables.
@@ -287,7 +307,7 @@ def plan_morning(
             raise PlanError(f"{plan}: no morning pass on {day}; give the time the sequence will run")
         now = int(mornings[0]["start"].timestamp())
     state = load_state(state_path)
-    wanted = activities(passes, zone, day, days, collect_at or [], timing)
+    wanted = activities(passes, zone, day, days, collect_at or [], timing, bursts)
     first, last = (
         int(dt.datetime.combine(date, dt.time(), tzinfo=zone).timestamp())
         for date in (day, day + dt.timedelta(days=days))
