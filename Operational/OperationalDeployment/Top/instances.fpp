@@ -109,8 +109,9 @@ module Operational {
     priority 19 \
   {
     phase Fpp.ToCpp.Phases.configComponents """
-    // Recording is off at start; a container that is not full is sent after 10 s without a packet
-    Operational::comLoggerDp.configure(false, 0, 0, 10);
+    // Recording is off at start. A container that is not full is sent after 120 s without a packet: more than
+    // the longest interval of the recorded telemetry (60 s), so that a quiet system fills its containers
+    Operational::comLoggerDp.configure(false, 0, 0, 120);
     """
   }
 
