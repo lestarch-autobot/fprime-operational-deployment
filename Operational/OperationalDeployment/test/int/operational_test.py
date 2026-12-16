@@ -12,8 +12,10 @@ HARDWARE = os.environ.get("OPERATIONAL_HARDWARE") == "1"
 # Command string arguments hold FW_CMD_STRING_MAX_SIZE (200) characters
 WASM = os.environ.get("OPERATIONAL_WASM", "checkout.wasm")
 WAIT_WASM = os.environ.get("OPERATIONAL_WAIT_WASM", "wait.wasm")
+# Path of a morning.wasm written for this run by test/int/compressed_pass.sh; the pass test is skipped without it
+MORNING_WASM = os.environ.get("OPERATIONAL_MORNING_WASM")
 # Row of the seqScheduler table the scheduler test writes: the last one
-SCHEDULER_ROW = 31
+SCHEDULER_ROW = 63
 # Time base of the deployment's time source (Svc.PosixTime)
 TIME_BASE = "TB_WORKSTATION_TIME"
 # Packet Version of Top/OperationalPackets.fppi
@@ -171,6 +173,46 @@ def test_seq_scheduler(fprime_test_api):
     completed = fprime_test_api.assert_event("Operational.seqScheduler.SeqCompleted", timeout=TIMEOUT_S)
     assert "completed: OK" in completed.get_display_text()
     command(fprime_test_api, "Operational.seqScheduler.SET_ROW_ENABLED", [SCHEDULER_ROW, "DISABLED"])
+
+
+@pytest.mark.skipif(MORNING_WASM is None, reason="OPERATIONAL_MORNING_WASM is not set")
+def test_morning_sequence_schedules_a_pass(fprime_test_api):
+    """The morning sequence writes the rows of a pass and of a collection run; the pass opens the link, starts the
+    catalog, stops it and closes the link, and what was queued while closed arrives at the next opening"""
+    # startup.wasm builds the catalog on a run with the table of the deployment; this run may have none
+    fprime_test_api.send_command("DataProducts.dpCat.BUILD_CATALOG")
+    time.sleep(3)
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("Operational.comStub.SET_LINK", ["CLOSED"])
+    time.sleep(3)
+    fprime_test_api.clear_histories()
+    # Upload is by CFDP in operations; here the file is already on board. Run by ground command.
+    fprime_test_api.send_command("Operational.seqDispatcher.RUN", [MORNING_WASM, "NO_BLOCK"])
+    # Nothing comes down until the start row opens the link; then the events queued since arrive in order
+    fprime_test_api.assert_event_sequence(
+        [
+            "Operational.seqScheduler.TableSaved",
+            "Operational.seqScheduler.SeqRun",
+            "Operational.comStub.LinkOpened",
+            "DataProducts.dpCat.CatalogXmitRangeStarted",
+            "Operational.seqScheduler.SeqCompleted",
+        ],
+        timeout=150,
+    )
+    fprime_test_api.assert_event("Operational.collectScheduler.TableSaved", start=0, timeout=1)
+    fprime_test_api.assert_event("Operational.collectScheduler.SeqRun", start=0, timeout=120)
+    fprime_test_api.send_command("Operational.collectSeq.CANCEL")
+    # The end row: the catalog stops and, 60 s later, the link closes. LinkClosed itself is in the refused frame
+    fprime_test_api.clear_histories()
+    fprime_test_api.assert_event("Operational.seqScheduler.SeqRun", timeout=120)
+    time.sleep(75)
+    fprime_test_api.clear_histories()
+    fprime_test_api.send_command("CdhCore.cmdDisp.CMD_NO_OP")
+    assert fprime_test_api.await_event("CdhCore.cmdDisp.NoOpReceived", timeout=5) is None
+    fprime_test_api.send_command("Operational.comStub.SET_LINK", ["OPEN"])
+    fprime_test_api.assert_event_sequence(
+        ["CdhCore.cmdDisp.NoOpReceived", "Operational.comStub.LinkOpened"], timeout=TIMEOUT_S
+    )
 
 
 @hardware

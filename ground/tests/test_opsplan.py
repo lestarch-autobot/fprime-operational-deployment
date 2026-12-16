@@ -1,0 +1,170 @@
+import datetime as dt
+import json
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from fprime_operational_ground import opsplan
+
+ZONE = ZoneInfo("America/Los_Angeles")
+NINE = [dt.time(9, 0)]
+TIMING = opsplan.Timing()
+
+
+def _plan(tmp_path, days=4, shorts=1):
+    passes = []
+    for offset in range(days):
+        day = dt.date(2026, 12, 16) + dt.timedelta(days=offset)
+
+        def add(kind, name, hour, minutes, day=day):
+            start = dt.datetime.combine(day, dt.time(hour, 0), tzinfo=ZONE)
+            end = start + dt.timedelta(minutes=minutes)
+            passes.append({"name": f"{day}-{name}", "kind": kind, "start": start.isoformat(), "end": end.isoformat()})
+
+        add("morning", "morning", 8, 10)
+        for index in range(shorts):
+            add("short", f"short-{index + 1}", 11 + 2 * index, 20)
+        add("evening", "evening", 18, 75)
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps({"pass_plan": 1, "timezone": "America/Los_Angeles", "passes": passes}))
+    return path
+
+
+def _epoch(day, hour, minute=0, second=0):
+    return int(dt.datetime(2026, 12, day, hour, minute, second, tzinfo=ZONE).timestamp())
+
+
+def _morning(tmp_path, plan, day, days=3):
+    state_path = tmp_path / "state.json"
+    source, writes, state = opsplan.plan_morning(plan, state_path, dt.date(2026, 12, day), days, NINE, TIMING)
+    opsplan.store_state(state_path, state)
+    return source, writes, state
+
+
+def test_each_pass_gets_a_start_and_an_end_row_inside_the_pass(tmp_path):
+    _, writes, _ = _morning(tmp_path, _plan(tmp_path), 16, days=1)
+    rows = {item.name: (index, item) for index, item in writes}
+    # The start row of the morning pass in progress is past and is not written
+    assert "2026-12-16-morning-start" not in rows
+    assert rows["2026-12-16-morning-end"][1].due == _epoch(16, 8, 10) - 90
+    assert rows["2026-12-16-short-1-start"][1].due == _epoch(16, 11) + 5
+    assert rows["2026-12-16-short-1-start"][1].file == "pass_start.wasm"
+    assert rows["2026-12-16-short-1-end"][1].file == "pass_end.wasm"
+    assert rows["2026-12-16-evening-end"][1].due == _epoch(16, 19, 15) - 90
+    assert rows["2026-12-16-collect-0900"][1] == opsplan.Activity(
+        "collect", "2026-12-16-collect-0900", _epoch(16, 9), "timelapse.wasm"
+    )
+
+
+def test_the_morning_pass_opens_the_link_without_the_catalog(tmp_path):
+    _, writes, _ = _morning(tmp_path, _plan(tmp_path), 16)
+    files = {item.name: item.file for _, item in writes}
+    assert files["2026-12-17-morning-start"] == "pass_open.wasm"
+    assert files["2026-12-17-morning-end"] == "pass_end.wasm"
+
+
+def test_rows_are_unique_and_the_start_up_row_is_never_written(tmp_path):
+    _, writes, _ = _morning(tmp_path, _plan(tmp_path), 16)
+    passes = [index for index, item in writes if item.table == "pass"]
+    assert len(set(passes)) == len(passes) == 3 * 6 - 1
+    assert 0 not in passes and max(passes) < 64
+    assert sorted(index for index, item in writes if item.table == "collect") == [0, 1, 2]
+
+
+def test_a_rerun_of_the_same_morning_writes_the_same_rows(tmp_path):
+    plan = _plan(tmp_path)
+    first = _morning(tmp_path, plan, 16)
+    second = _morning(tmp_path, plan, 16)
+    assert first[0] == second[0] and first[2] == second[2]
+
+
+def test_the_next_morning_keeps_the_rows_it_shares_and_adds_the_new_day(tmp_path):
+    plan = _plan(tmp_path)
+    first = {item.name: index for index, item in _morning(tmp_path, plan, 16)[1]}
+    second = {item.name: index for index, item in _morning(tmp_path, plan, 17)[1]}
+    shared = set(first) & set(second)
+    assert shared and all(first[name] == second[name] for name in shared)
+    new = set(second) - set(first)
+    assert new == {
+        f"2026-12-19-{name}"
+        for name in ("morning-start", "morning-end", "short-1-start", "short-1-end", "evening-start", "evening-end")
+    } | {"2026-12-19-collect-0900"}
+    assert not {second[name] for name in new} & {second[name] for name in shared}
+
+
+def test_a_full_table_reuses_the_rows_whose_time_passed_oldest_first(tmp_path, monkeypatch):
+    monkeypatch.setitem(opsplan.TABLES, "pass", {"scheduler": "seqScheduler", "rows": 19, "reserved": 1})
+    plan = _plan(tmp_path, days=5)
+    first = {item.name: index for index, item in _morning(tmp_path, plan, 16)[1]}  # 17 rows, 1 left
+    writes = _morning(tmp_path, plan, 17)[1]
+    new = [(item.name, index) for index, item in writes if item.table == "pass" and item.name not in first]
+    assert new[0] == ("2026-12-19-morning-start", 18)
+    # then the rows of the 16th, oldest first
+    assert new[1] == ("2026-12-19-morning-end", first["2026-12-16-morning-end"])
+    assert new[2] == ("2026-12-19-short-1-start", first["2026-12-16-short-1-start"])
+    indexes = [index for index, item in writes if item.table == "pass"]
+    assert len(set(indexes)) == len(indexes)
+
+
+def test_no_row_still_to_come_is_overwritten(tmp_path, monkeypatch):
+    monkeypatch.setitem(opsplan.TABLES, "pass", {"scheduler": "seqScheduler", "rows": 10, "reserved": 1})
+    with pytest.raises(opsplan.PlanError, match="no free row"):
+        _morning(tmp_path, _plan(tmp_path), 16)
+    assert not (tmp_path / "state.json").exists()
+
+
+def test_the_sequence_sets_each_row_then_saves_both_tables(tmp_path):
+    source, writes, _ = _morning(tmp_path, _plan(tmp_path), 16)
+    body = [line.strip() for line in source.splitlines() if line.strip().startswith("Operational.")]
+    assert len(body) == len(writes) + 2
+    assert body[-2:] == ["Operational.collectScheduler.SAVE_TABLE();", "Operational.seqScheduler.SAVE_TABLE();"]
+    index, _item = next(w for w in writes if w[1].name == "2026-12-16-evening-start")
+    assert (
+        f"Operational.seqScheduler.SET_ROW({index}, at({_epoch(16, 18) + 5}), TimeMode::ABSOLUTE, "
+        '"pass_start.wasm".into(), BusyPolicy::WAIT_FOR_RUNNING);'
+    ) in body
+
+
+def test_a_missed_morning_leaves_the_next_two_days_scheduled(tmp_path):
+    plan = _plan(tmp_path)
+    _, _, state = _morning(tmp_path, plan, 16)
+    names = {row["name"] for row in state["tables"]["pass"].values()}
+    assert {"2026-12-17-evening-start", "2026-12-18-morning-start", "2026-12-18-evening-end"} <= names
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        {"passes": []},
+        {"pass_plan": 1, "timezone": "America/Los_Angeles"},
+        {"pass_plan": 1, "timezone": "Nowhere/None", "passes": []},
+        {"pass_plan": 1, "timezone": "UTC", "passes": [{"name": "a", "kind": "noon", "start": "2026-12-16T08:00:00+00:00", "end": "2026-12-16T09:00:00+00:00"}]},
+        {"pass_plan": 1, "timezone": "UTC", "passes": [{"name": "a", "kind": "short", "start": "2026-12-16T08:00:00", "end": "2026-12-16T09:00:00"}]},
+        {"pass_plan": 1, "timezone": "UTC", "passes": [{"name": "a", "kind": "short", "start": "2026-12-16T09:00:00+00:00", "end": "2026-12-16T08:00:00+00:00"}]},
+    ],
+)
+def test_an_invalid_plan_is_rejected(tmp_path, document):
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(document))
+    with pytest.raises(opsplan.PlanError):
+        opsplan.load_passes(path)
+
+
+def test_a_pass_shorter_than_its_margins_is_rejected(tmp_path):
+    path = tmp_path / "plan.json"
+    passes = [{"name": "m", "kind": "morning", "start": "2026-12-16T08:00:00-08:00", "end": "2026-12-16T08:01:00-08:00"}]
+    path.write_text(json.dumps({"pass_plan": 1, "timezone": "America/Los_Angeles", "passes": passes}))
+    with pytest.raises(opsplan.PlanError, match="shorter"):
+        opsplan.plan_morning(path, tmp_path / "s.json", dt.date(2026, 12, 16), 1, [], TIMING, now=0)
+
+
+def test_an_end_lead_inside_the_wait_of_the_end_sequence_is_rejected():
+    with pytest.raises(opsplan.PlanError):
+        opsplan.Timing(end_lead_s=60)
+
+
+def test_a_state_file_of_another_shape_is_rejected(tmp_path):
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps({"version": 1, "tables": {"pass": {"0": {"name": "x", "due": 1, "file": "f"}}, "collect": {}}}))
+    with pytest.raises(opsplan.PlanError, match="outside"):
+        opsplan.load_state(path)

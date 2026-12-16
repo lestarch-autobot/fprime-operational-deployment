@@ -69,6 +69,9 @@ enum { WARN = 3, FATAL = 5 };
 namespace Operational_seqScheduler {
 enum { WARN = 3, FATAL = 5 };
 }
+namespace Operational_collectScheduler {
+enum { WARN = 3, FATAL = 5 };
+}
 }  // namespace PingEntries
 
 // Definitions are placed within the same namespace as the FPP module that contains the topology.

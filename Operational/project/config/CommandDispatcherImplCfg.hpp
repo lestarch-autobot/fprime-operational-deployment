@@ -15,7 +15,7 @@
 enum {
     // The deployment registers 197 opcodes (the default of 150 asserts at start-up): the three
     // WasmSequencer instances account for most of the growth
-    CMD_DISPATCHER_DISPATCH_TABLE_SIZE = 256,  // !< The size of the table holding opcodes to dispatch
+    CMD_DISPATCHER_DISPATCH_TABLE_SIZE = 384,  // !< The size of the table holding opcodes to dispatch
     CMD_DISPATCHER_SEQUENCER_TABLE_SIZE = 25,  // !< The size of the table holding commands in progress
 };
 

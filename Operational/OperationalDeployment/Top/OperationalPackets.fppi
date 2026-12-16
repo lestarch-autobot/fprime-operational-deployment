@@ -39,6 +39,7 @@ telemetry packets OperationalPackets {
     RpiCamera.rpiCameraManager.CaptureFailures
     Operational.seqDispatcher.errorCount
     Operational.seqScheduler.RowsSkipped
+    Operational.collectScheduler.RowsSkipped
     Operational.wasmSeq1.SequencesFailed
     Operational.wasmSeq1.CommandsFailed
     Operational.wasmSeq1.LastTrapReason
@@ -46,8 +47,11 @@ telemetry packets OperationalPackets {
     Operational.wasmSeq2.CommandsFailed
     Operational.wasmSeq2.LastTrapReason
     Operational.schedulerSeq.SequencesFailed
+    Operational.collectSeq.SequencesFailed
     Operational.schedulerSeq.CommandsFailed
+    Operational.collectSeq.CommandsFailed
     Operational.schedulerSeq.LastTrapReason
+    Operational.collectSeq.LastTrapReason
   }
 
   @ Buffer manager allocations, queue depths, catalog slots, memory, storage and processor load
@@ -95,11 +99,17 @@ telemetry packets OperationalPackets {
     Operational.wasmSeq2.ControllerState
     Operational.wasmSeq2.InterpreterState
     Operational.schedulerSeq.ControllerState
+    Operational.collectSeq.ControllerState
     Operational.schedulerSeq.InterpreterState
+    Operational.collectSeq.InterpreterState
     Operational.seqScheduler.Enabled
+    Operational.collectScheduler.Enabled
     Operational.seqScheduler.TableLoaded
+    Operational.collectScheduler.TableLoaded
     Operational.seqScheduler.RunningRow
+    Operational.collectScheduler.RunningRow
     Operational.seqScheduler.RowsExecuted
+    Operational.collectScheduler.RowsExecuted
     RpiCamera.rpiCameraManager.ImagesCaptured
     Operational.eventLoggerDp.LoggingEnabled
     Operational.tlmLoggerDp.LoggingEnabled
@@ -122,17 +132,25 @@ telemetry packets OperationalPackets {
     Operational.wasmSeq2.SequencesCancelled
     Operational.wasmSeq2.CommandsDispatched
     Operational.schedulerSeq.SequencesSucceeded
+    Operational.collectSeq.SequencesSucceeded
     Operational.schedulerSeq.SequencesCancelled
+    Operational.collectSeq.SequencesCancelled
     Operational.schedulerSeq.CommandsDispatched
+    Operational.collectSeq.CommandsDispatched
   }
 
   @ Sequence scheduler table position
   packet SeqScheduler id 6 group 2 {
     Operational.seqScheduler.NextRow
+    Operational.collectScheduler.NextRow
     Operational.seqScheduler.NextTimeDue
+    Operational.collectScheduler.NextTimeDue
     Operational.seqScheduler.LastExecutedRow
+    Operational.collectScheduler.LastExecutedRow
     Operational.seqScheduler.RowsWaiting
+    Operational.collectScheduler.RowsWaiting
     Operational.seqScheduler.RowsPending
+    Operational.collectScheduler.RowsPending
   }
 
   @ CFDP channel counters, with the CFDP error counts, and file management
@@ -217,6 +235,11 @@ telemetry packets OperationalPackets {
   @ Name of the sequence last run by the scheduler's sequencer
   packet SchedulerSeqName id 15 group 3 {
     Operational.schedulerSeq.SeqName
+  }
+
+  @ Name of the sequence last run by the collection scheduler's sequencer
+  packet CollectSeqName id 20 group 3 {
+    Operational.collectSeq.SeqName
   }
 
   @ Framework and project versions

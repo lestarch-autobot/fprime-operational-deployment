@@ -6,7 +6,7 @@ be run for long periods against a ground system and exercises:
 
 | Capability | Provided by |
 | --- | --- |
-| WebAssembly sequences | `Svc.SeqDispatcher` (`Operational.seqDispatcher`) over a pool of two `Svc.WasmSequencer` (`wasmSeq1`, `wasmSeq2`); `Svc.SeqScheduler` (`Operational.seqScheduler`) running a time table on a third (`schedulerSeq`) outside the pool; sequences in `Operational/OperationalDeployment/seq` |
+| WebAssembly sequences | `Svc.SeqDispatcher` (`Operational.seqDispatcher`) over a pool of two `Svc.WasmSequencer` (`wasmSeq1`, `wasmSeq2`); `Svc.SeqScheduler` (`Operational.seqScheduler`) running the start-up and pass sequences on a third (`schedulerSeq`) and a second scheduler (`collectScheduler`) running the collection runs on a fourth (`collectSeq`), both outside the pool; sequences in `Operational/OperationalDeployment/seq` |
 | Telemetry | `Svc.TlmPacketizer` (`CdhCore.tlmSend`), packets in [`OperationalPackets.fppi`](Operational/OperationalDeployment/Top/OperationalPackets.fppi) |
 | Camera, IMU, barometer, GPS | `RpiCamera`, `MpuImu`, `Bmp280` and `NmeaGps` subtopologies of [fprime-sensors](https://github.com/fprime-community/fprime-sensors) (`lib/fprime-sensors`) |
 | Data products | `DataProducts.Subtopology`; producers are the camera, `Operational.sensorDataProducer` ([SDD](Operational/Components/SensorDataProducer/docs/sdd.md)) and the two recorders `Operational.eventLoggerDp` and `Operational.tlmLoggerDp` |
@@ -141,7 +141,7 @@ that pool: it belongs to the sequence scheduler, so that a scheduled sequence ne
 sequence.
 
 `Operational.seqScheduler` (`Svc.SeqScheduler`, [SDD](lib/fprime/Svc/SeqScheduler/docs/sdd.md)) runs sequence
-files on `schedulerSeq` at the times of a table of 32 rows, checked once a second by the 1 Hz rate group. At
+files on `schedulerSeq` at the times of a table of 64 rows, checked once a second by the 1 Hz rate group. At
 start it loads `seqSched.tbl` from the working directory (the parameter `TABLE_FILE` names another file); a
 missing file leaves an empty table that `SET_ROW` fills. A table file is written on the ground from a JSON
 list of rows:
@@ -163,6 +163,55 @@ is not known to the scheduler, whose next row then meets a busy sequencer.
 Both pool sequencers keep their own commands (`wasmSeq1.RUN`, ...). The dispatcher is told of a sequence
 started that way: it reports `UnexpectedSequenceStarted` (WARNING_LO) and counts the sequencer as busy until
 the sequence ends.
+
+### Passes and collection runs
+
+The link is open only during passes, and flight software is told of them a few days ahead:
+
+| Step | Who | What |
+| --- | --- | --- |
+| Pass plan | `fprime-link-emulator-plan` | Each day a morning pass (about 10 min), 0 to 3 short passes (15 to 30 min) and an evening pass (60 to 90 min), at seeded random times. The emulator loads the plan as its schedule and discards everything outside a pass |
+| Morning sequence | `fprime-operational-ground plan-morning` | Reads the same plan and writes `seq/src/bin/morning.rs`: one `SET_ROW` for each row of the next 3 days, then `SAVE_TABLE` of both schedulers |
+| Upload and run | the operator, in the morning pass | Uplinks `morning.wasm` by CFDP class 2, then commands `seqDispatcher.RUN` |
+| Pass start | `seqScheduler`, 5 s after the pass starts | `pass_open.wasm` (morning: `SET_LINK OPEN` only) or `pass_start.wasm` (`SET_LINK OPEN`, then `START_XMIT_CATALOG`, which stays active) |
+| Pass end | `seqScheduler`, 90 s before the pass ends | `pass_end.wasm`: `STOP_XMIT_CATALOG`, 60 s for the file in flight, `SET_LINK CLOSED` |
+| Collection run | `collectScheduler`, at `--collect-at` | `timelapse.wasm` on `collectSeq`, which it holds for 8 hours; the passes run on `schedulerSeq` meanwhile |
+
+```shell
+fprime-link-emulator-plan --start 2026-12-16 --days 4 --seed 1 --timezone America/Los_Angeles -o pass-plan.yaml
+fprime-link-emulator-ctl schedule load pass-plan.yaml       # or --schedule at the start of the emulator
+
+# each morning, in Operational/OperationalDeployment
+fprime-operational-ground plan-morning --plan pass-plan.yaml --day 2026-12-16 --collect-at 09:00 \
+    -o seq/src/bin/morning.rs
+(cd seq && fprime-wasm build)
+fprime-operational-ground uplink seq/target/wasm32v1-none/release/morning.wasm morning.wasm --reliable
+fprime-operational-ground cmd Operational.seqDispatcher.RUN fileName=uplink/morning.wasm block=NO_BLOCK
+```
+
+The tables are `seqScheduler` (64 rows: row 0 is the start-up row, then up to 10 rows a day) and
+`collectScheduler` (16 rows, `collectSched.tbl`). `pass_open.wasm`, `pass_start.wasm`, `pass_end.wasm` and
+`timelapse.wasm` are in the working directory of the flight software.
+
+**Flight rule: every morning sequence ends with `SAVE_TABLE` of each scheduler it wrote.** `SET_ROW` changes
+the table in memory only; without the save a restart loses every pass and the link stays closed.
+
+What the base does not provide, and what is done instead:
+
+| Wanted | Missing | Done instead |
+| --- | --- | --- |
+| The sequence finds the next free row, and the table is a circular buffer on board | Nothing tells a sequence which rows are free, and no command adds a row without an index ([issue 7](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/7)) | The ground keeps a copy of both tables (`ops-tables.json`) and writes each row index into the sequence: an empty row first, else the row whose time passed longest ago. A row still to come is never taken. `DUMP_TABLE` is the check of the copy |
+| The morning sequence runs when its upload completes | `CfdpManager` does not announce a received file, so `Svc.FileDispatcher` cannot be used ([issue 8](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/8)) | The operator sends `seqDispatcher.RUN` after the uplink |
+| The end sequence waits until the catalog is idle | `STOP_XMIT_CATALOG` returns before the file in flight ends, and no channel reports idle | A fixed wait of 60 s |
+
+- A row is found by the name of its activity, so running `plan-morning` again for the same day writes the same
+  rows, and a sequence that stopped at a failed command is repaired by running it again.
+- Three days are written each morning: after a missed morning pass the next two days are still on board.
+- A row due less than 120 s after the sequence runs is not written (`--not-before`): the scheduler skips a row
+  it finds late. On the first day, open the link and run the sequence by hand before the first pass.
+- The copy on the ground is changed when the sequence is written, not when it has run on board.
+- The emulator follows the plan and flight software follows the rows it was sent. If they differ, data is sent
+  into a closed link and lost: the error an operations test should show.
 
 ### Health
 

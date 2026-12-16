@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import sys
 import time
 from pathlib import Path
 
-from . import __version__, launch, products
+from . import __version__, launch, opsplan, products
 
 
 def _session(args):
@@ -149,6 +150,33 @@ def _dp_check(args) -> int:
     return 1 if failed else 0
 
 
+def _clock(text: str) -> dt.time:
+    try:
+        return dt.datetime.strptime(text, "%H:%M").time()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r}: expected HH:MM") from None
+
+
+def _plan_morning(args) -> int:
+    try:
+        timing = opsplan.Timing(
+            start_delay_s=args.start_delay, end_lead_s=args.end_lead, not_before_s=args.not_before
+        )
+        now = None if args.run_at is None else int(dt.datetime.fromisoformat(args.run_at).timestamp())
+        source, writes, state = opsplan.plan_morning(
+            args.plan, args.state, dt.date.fromisoformat(args.day), args.days, args.collect_at, timing, now
+        )
+        _, zone = opsplan.load_passes(args.plan)
+    except (opsplan.PlanError, ValueError, OSError) as error:
+        print(f"plan-morning: {error}", file=sys.stderr)
+        return 1
+    args.output.write_text(source, encoding="utf-8")
+    opsplan.store_state(args.state, state)
+    print(opsplan.listing(writes, zone))
+    print(f"{len(writes)} rows -> {args.output}; tables recorded in {args.state}")
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fprime-operational-ground", description=__doc__
@@ -252,6 +280,26 @@ def _parser() -> argparse.ArgumentParser:
         "--jpeg", action="store_true", help="camera products: write the JPEG"
     )
     dp_fetch.set_defaults(function=_dp_fetch)
+
+    morning = commands.add_parser(
+        "plan-morning",
+        help="write the morning sequence that schedules the passes and collection runs of the coming days",
+    )
+    morning.add_argument("--plan", type=Path, required=True, help="pass plan of fprime-link-emulator-plan")
+    morning.add_argument("--state", type=Path, default=Path("ops-tables.json"), help="ground copy of both tables")
+    morning.add_argument("--day", required=True, help="day of the morning pass, YYYY-MM-DD in the plan's time zone")
+    morning.add_argument("--days", type=int, default=3, help="days to schedule, from --day (default 3)")
+    morning.add_argument(
+        "--collect-at", type=_clock, action="append", default=None, help="local time of a collection run, HH:MM"
+    )
+    morning.add_argument("--start-delay", type=int, default=5, help="seconds from pass start to the opening")
+    morning.add_argument("--end-lead", type=int, default=90, help="seconds from the end sequence to pass end")
+    morning.add_argument(
+        "--not-before", type=int, default=120, help="seconds after the run within which no row is written"
+    )
+    morning.add_argument("--run-at", help="when the sequence will run, ISO 8601 with offset (default: morning pass)")
+    morning.add_argument("-o", "--output", type=Path, required=True, help="Rust source to write, seq/src/bin/morning.rs")
+    morning.set_defaults(function=_plan_morning)
 
     dp_check = commands.add_parser("dp-check", help="check local data product files")
     dp_check.add_argument("files", nargs="+", type=Path)

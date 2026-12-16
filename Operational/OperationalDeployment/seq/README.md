@@ -3,8 +3,20 @@
 F Prime sequences for this deployment, compiled to WebAssembly and run on board by
 [`Svc::WasmSequencer`](https://github.com/nasa/fprime).
 
-The deployment has three sequencers. `Operational.seqDispatcher.RUN` gives a sequence to the first free one of
-`wasmSeq1` and `wasmSeq2`; `Operational.schedulerSeq` is outside that pool and is run by `Operational.seqScheduler` from its table.
+The deployment has four sequencers. `Operational.seqDispatcher.RUN` gives a sequence to the first free one of
+`wasmSeq1` and `wasmSeq2`. `Operational.schedulerSeq` and `Operational.collectSeq` are outside that pool: the
+first is run by `Operational.seqScheduler` (start-up and passes), the second by `Operational.collectScheduler`
+(collection runs), each from its table.
+
+| Sequence | Run by | Does |
+| --- | --- | --- |
+| `startup` | `seqScheduler`, 5 s after start | Builds the data product catalog |
+| `pass_open` | `seqScheduler`, start of the morning pass | Opens the downlink |
+| `pass_start` | `seqScheduler`, start of a short or evening pass | Opens the downlink, starts the catalog downlink |
+| `pass_end` | `seqScheduler`, 90 s before the end of a pass | Stops the catalog, waits 60 s, closes the downlink |
+| `timelapse` | `collectScheduler` | A picture every 10 minutes for 8 hours |
+| `morning` | the operator, after its uplink | Writes the rows of the next days and saves both tables. `src/bin/morning.rs` is written by `fprime-operational-ground plan-morning` and is not in the repository |
+| `checkout`, `wait` | the integration tests | |
 
 ## Dependencies
 

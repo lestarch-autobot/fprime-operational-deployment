@@ -29,3 +29,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
+
+# Written each morning by fprime-operational-ground plan-morning
+/Operational/OperationalDeployment/seq/src/bin/morning.rs
+/ground/build/
