@@ -160,7 +160,10 @@ def _clock(text: str) -> dt.time:
 def _plan_morning(args) -> int:
     try:
         timing = opsplan.Timing(
-            start_delay_s=args.start_delay, end_lead_s=args.end_lead, not_before_s=args.not_before
+            start_delay_s=args.start_delay,
+            end_lead_s=args.end_lead,
+            not_before_s=args.not_before,
+            burst_delay_s=args.burst_delay,
         )
         now = None
         if args.run_at is not None:
@@ -169,7 +172,7 @@ def _plan_morning(args) -> int:
                 raise opsplan.PlanError("--run-at needs a UTC offset, such as 2026-12-16T07:45:00-08:00")
             now = int(run_at.timestamp())
         source, writes, state, gone = opsplan.plan_morning(
-            args.plan, args.state, dt.date.fromisoformat(args.day), args.days, args.collect_at, timing, now
+            args.plan, args.state, dt.date.fromisoformat(args.day), args.days, args.collect_at, timing, now, args.bursts
         )
         _, zone = opsplan.load_passes(args.plan)
     except (opsplan.PlanError, ValueError, OSError) as error:
@@ -300,10 +303,16 @@ def _parser() -> argparse.ArgumentParser:
         "--collect-at", type=_clock, action="append", default=None, help="local time of a collection run, HH:MM"
     )
     morning.add_argument("--start-delay", type=int, default=5, help="seconds from pass start to the opening")
-    morning.add_argument("--end-lead", type=int, default=90, help="seconds from the end sequence to pass end")
+    morning.add_argument("--end-lead", type=int, default=15, help="seconds from the end sequence to pass end")
     morning.add_argument(
         "--not-before", type=int, default=120, help="seconds after the run within which no row is written"
     )
+    morning.add_argument(
+        "--bursts",
+        action="store_true",
+        help="each day, run burst.wasm in the evening pass and midway between the morning pass and the next",
+    )
+    morning.add_argument("--burst-delay", type=int, default=120, help="seconds from pass start to its burst")
     morning.add_argument("--run-at", help="when the sequence will run, ISO 8601 with offset (default: morning pass)")
     morning.add_argument("-o", "--output", type=Path, required=True, help="Rust source to write, seq/src/bin/morning.rs")
     morning.set_defaults(function=_plan_morning)

@@ -182,6 +182,10 @@ module Operational {
   @ Stores BMP280 and IMU samples as data products
   instance sensorDataProducer: Components.SensorDataProducer base id 0x10018000
 
+  @ Test source of data products in bursts, by command: loads the data product writer and catalog with
+  @ products arriving together
+  instance dpBurst: Operational.DpBurst base id 0x1001C000
+
   @ Counts the starts of the software in bootCount.dat, read and written once at start-up; the count is in the
   @ realtime Liveness packet, so the ground sees a restart at its next contact without any stored product
   instance bootCounter: Operational.BootCounter base id 0x1001B000 {

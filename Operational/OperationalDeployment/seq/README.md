@@ -13,7 +13,8 @@ first is run by `Operational.seqScheduler` (start-up and passes), the second by 
 | `startup` | `seqScheduler`, 5 s after start | Builds the data product catalog |
 | `pass_open` | `seqScheduler`, start of the morning pass | Opens the downlink |
 | `pass_start` | `seqScheduler`, start of a short or evening pass | Opens the downlink, starts the catalog downlink |
-| `pass_end` | `seqScheduler`, 90 s before the end of a pass | Stops the catalog, waits 60 s, closes the downlink |
+| `pass_end` | `seqScheduler`, 15 s before the end of a pass | Closes the downlink, stops the catalog, freezes both CFDP channels, flushes the downlink queues |
+| `burst` | `seqScheduler`, in the evening pass and between passes (`plan-morning --bursts`) | Starts a burst of 10 data products of 4096 bytes on `dpBurst` |
 | `timelapse` | `collectScheduler` | A picture every 10 minutes for 8 hours |
 | `morning` | the operator, after its uplink | Writes the rows of the next days and saves both tables. `src/bin/morning.rs` is written by `fprime-operational-ground plan-morning` and is not in the repository |
 | `checkout`, `wait` | the integration tests | |

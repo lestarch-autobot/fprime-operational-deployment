@@ -108,7 +108,8 @@ def test_catalog(fprime_test_api):
     """DpCatalog builds a catalog of the stored products"""
     fprime_test_api.clear_histories()
     command(fprime_test_api, "DataProducts.dpCat.BUILD_CATALOG")
-    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", timeout=TIMEOUT_S)
+    # start=0: the event may arrive before the command is seen to complete
+    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", start=0, timeout=TIMEOUT_S)
 
 
 def test_telemetry_packets(fprime_test_api):
@@ -269,3 +270,64 @@ def test_sensors(fprime_test_api):
     assert 0.7 < gravity < 1.3
     gps = fprime_test_api.assert_telemetry("NmeaGps.gpsManager.Reading", timeout=TIMEOUT_S).get_val()
     assert -90 <= gps["latitude"] <= 90 and -180 <= gps["longitude"] <= 180
+
+
+def test_dp_burst(fprime_test_api):
+    """A burst of products arriving together is written and catalogued: no product is lost, flight goes on"""
+    # The catalog is built, so that it takes each product as it is written
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "DataProducts.dpCat.BUILD_CATALOG")
+    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", start=0, timeout=3 * TIMEOUT_S)
+    time.sleep(2)  # the events of the build are still arriving
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "Operational.dpBurst.BURST", [10, 4096, 20])
+    complete = fprime_test_api.await_event("Operational.dpBurst.BurstComplete", start=0, timeout=TIMEOUT_S)
+    # all 10 written; with 10 buffers free they go in the tick that started the burst
+    assert complete is not None and complete.get_args()[1].val == 10, complete
+    for name in ("DataProducts.dpWriter.FileWritten", "DataProducts.dpCat.DpFileAdded"):
+        fprime_test_api.await_event_count(10, fprime_test_api.get_event_pred(name), start=0, timeout=TIMEOUT_S)
+    command(fprime_test_api, "CdhCore.cmdDisp.CMD_NO_OP")
+    for event in fprime_test_api.get_event_test_history().retrieve():
+        assert str(event.get_severity()) != "EventSeverity.FATAL", event
+
+
+def test_dp_burst_while_the_catalog_is_sent(fprime_test_api):
+    """A burst written while DpCatalog is sending is added to the catalog being sent: flight goes on"""
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "Operational.comStub.SET_LINK", ["OPEN"])
+    # A catalog left sending by an earlier test refuses the build: the stop is refused when none is
+    fprime_test_api.send_command("DataProducts.dpCat.STOP_XMIT_CATALOG")
+    time.sleep(2)
+    command(fprime_test_api, "DataProducts.dpCat.BUILD_CATALOG")
+    fprime_test_api.assert_event("DataProducts.dpCat.CatalogBuildComplete", start=0, timeout=3 * TIMEOUT_S)
+    time.sleep(2)  # the events of the build are still arriving
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "DataProducts.dpCat.START_XMIT_CATALOG", ["NO_WAIT", "FALSE"])
+    fprime_test_api.assert_event("DataProducts.dpCat.SendingProduct", start=0, timeout=TIMEOUT_S)
+    command(fprime_test_api, "Operational.dpBurst.BURST", [10, 4096, 20])
+    complete = fprime_test_api.await_event("Operational.dpBurst.BurstComplete", start=0, timeout=TIMEOUT_S)
+    assert complete is not None and complete.get_args()[1].val == 10, complete
+    fprime_test_api.await_event_count(
+        10, fprime_test_api.get_event_pred("DataProducts.dpCat.DpFileAdded"), start=0, timeout=TIMEOUT_S
+    )
+    # The catalog was still being sent when the burst was written: the stop finds a transmission to stop
+    command(fprime_test_api, "DataProducts.dpCat.STOP_XMIT_CATALOG")
+    fprime_test_api.assert_event("DataProducts.dpCat.CatalogXmitStopped", start=0, timeout=TIMEOUT_S)
+    fprime_test_api.assert_event_count(0, "DataProducts.dpCat.XmitNotActive")
+    command(fprime_test_api, "CdhCore.cmdDisp.CMD_NO_OP")
+    for event in fprime_test_api.get_event_test_history().retrieve():
+        assert str(event.get_severity()) != "EventSeverity.FATAL", event
+
+
+def test_dp_burst_of_the_most_products(fprime_test_api):
+    """The largest burst (64 products of 64 KiB) takes every buffer, waits for them and completes"""
+    fprime_test_api.clear_histories()
+    command(fprime_test_api, "Operational.dpBurst.BURST", [64, 65536, 30])
+    complete = fprime_test_api.await_event("Operational.dpBurst.BurstComplete", start=0, timeout=3 * TIMEOUT_S)
+    assert complete is not None and complete.get_args()[1].val == 64, complete
+    fprime_test_api.await_event_count(
+        64, fprime_test_api.get_event_pred("DataProducts.dpWriter.FileWritten"), start=0, timeout=3 * TIMEOUT_S
+    )
+    command(fprime_test_api, "CdhCore.cmdDisp.CMD_NO_OP")
+    for event in fprime_test_api.get_event_test_history().retrieve():
+        assert str(event.get_severity()) != "EventSeverity.FATAL", event

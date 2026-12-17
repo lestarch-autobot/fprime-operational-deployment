@@ -1,24 +1,28 @@
-//! End of a pass: stops the catalog downlink, waits for the file in flight, then closes the downlink. Run by the
-//! pass scheduler (`seqScheduler`) ahead of the end of the pass, so that it completes before the link is lost.
+//! End of a pass, radio first: closes the downlink, stops the catalog downlink, freezes CFDP, then flushes the
+//! downlink queues. Run by the pass scheduler (`seqScheduler`) shortly before the end of the pass.
+//!
+//! The file in flight is cut: `STOP_XMIT_CATALOG` leaves it with CFDP, the freeze stops its timers, and
+//! `pass_start` thaws CFDP to finish it at the next pass. The flush returns the queued file buffers to CFDP
+//! and discards the queued realtime packets. `ComQueue` cannot be held empty: packets queue again at once.
 
 #![no_std]
 #![no_main]
 
 use operational_sequences::*;
 
-/// Time given to the file in flight after the catalog is stopped, in microseconds. `STOP_XMIT_CATALOG` returns at
-/// once and no telemetry channel reports the catalog idle, so the wait is a fixed time.
-const DRAIN_US: u64 = 60 * 1_000_000;
-
 #[fprime_main]
 pub fn main() {
-    // The link is closed even when the stop fails: a link left open sends into the void
+    // Every step runs even when one before it fails: a link left open sends into the void
     set_fail_mode(FailMode::Permissive);
 
-    let stop = DataProducts.dpCat.STOP_XMIT_CATALOG();
-    rsleep(DRAIN_US);
-    let close = Operational.comStub.SET_LINK(Dict::Operational::LinkState::CLOSED);
-    if stop != CmdResponse::Ok || close != CmdResponse::Ok {
+    let results = [
+        Operational.comStub.SET_LINK(Dict::Operational::LinkState::CLOSED),
+        DataProducts.dpCat.STOP_XMIT_CATALOG(),
+        FileHandlingCfdp.cfdpManager.SetChannelFlow(0, Dict::Svc::Ccsds::Cfdp::Flow::FROZEN),
+        FileHandlingCfdp.cfdpManager.SetChannelFlow(1, Dict::Svc::Ccsds::Cfdp::Flow::FROZEN),
+        ComCcsds.comQueue.FLUSH_ALL_QUEUES(),
+    ];
+    if results.iter().any(|result| *result != CmdResponse::Ok) {
         panic!("pass_end: a command failed");
     }
 }

@@ -186,7 +186,8 @@ The link is open only during passes, and flight software is told of them a few d
 | Morning sequence | `fprime-operational-ground plan-morning` | Reads the same plan and writes `seq/src/bin/morning.rs`: one `SET_ROW` for each row of the next 3 days, then `SAVE_TABLE` of both schedulers |
 | Upload and run | the operator, in the morning pass | Uplinks `morning.wasm` by CFDP class 2, then commands `seqDispatcher.RUN` |
 | Pass start | `seqScheduler`, 5 s after the pass starts | `pass_open.wasm` (morning: `SET_LINK OPEN` only) or `pass_start.wasm` (`SET_LINK OPEN`, then `START_XMIT_CATALOG`) |
-| Pass end | `seqScheduler`, 90 s before the pass ends | `pass_end.wasm`: `STOP_XMIT_CATALOG`, 60 s for the file in flight, `SET_LINK CLOSED` |
+| Pass end | `seqScheduler`, 15 s before the pass ends | `pass_end.wasm`, in this order: `SET_LINK CLOSED` (the radio), `STOP_XMIT_CATALOG`, `SetChannelFlow FROZEN` on both CFDP channels, `FLUSH_ALL_QUEUES`. Every step runs even when one before it fails. `pass_open.wasm` and `pass_start.wasm` thaw CFDP after opening the link |
+| Burst (`--bursts`) | `seqScheduler`, 120 s into the evening pass, and midway between the morning pass and the next | `burst.wasm`: `dpBurst.BURST(10, 4096, 20)`, 10 products written together while the catalog is sent, and while the link is closed ([SDD](Operational/Components/DpBurst/docs/sdd.md)) |
 | Collection run | `collectScheduler`, at `--collect-at` | `timelapse.wasm` on `collectSeq`, which it holds for 8 hours; the passes run on `schedulerSeq` meanwhile |
 
 ```shell
@@ -201,9 +202,9 @@ fprime-operational-ground uplink seq/target/wasm32v1-none/release/morning.wasm m
 fprime-operational-ground cmd Operational.seqDispatcher.RUN fileName=uplink/morning.wasm block=NO_BLOCK
 ```
 
-The tables are `seqScheduler` (64 rows: row 0 is the start-up row, then up to 10 rows a day) and
-`collectScheduler` (16 rows, `collectSched.tbl`). `pass_open.wasm`, `pass_start.wasm`, `pass_end.wasm` and
-`timelapse.wasm` are in the working directory of the flight software.
+The tables are `seqScheduler` (64 rows: row 0 is the start-up row, then up to 10 rows a day, 12 with `--bursts`) and
+`collectScheduler` (16 rows, `collectSched.tbl`). `pass_open.wasm`, `pass_start.wasm`, `pass_end.wasm`,
+`burst.wasm` and `timelapse.wasm` are in the working directory of the flight software.
 
 **Flight rule: every morning sequence ends with `SAVE_TABLE` of each scheduler it wrote.** `SET_ROW` changes
 the table in memory only; without the save a restart loses every pass and the link stays closed.
@@ -215,13 +216,18 @@ What the base does not provide, and what is done instead:
 | The sequence finds the next free row, and the table is a circular buffer on board | Nothing tells a sequence which rows are free, and no command adds a row without an index ([issue 7](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/7)) | The ground keeps a copy of both tables (`ops-tables.json`) and writes each row index into the sequence: an empty row first, else the row whose time passed longest ago. A row still to come is never taken. Nothing compares the copy with the table on board: `DUMP_TABLE` writes the table as a product for the operator to compare. Rows no longer planned are disabled in each sequence until their time passes or their row is reused. Planning fewer `--days` than before does not withdraw the later days |
 | The morning sequence runs when its upload completes | `CfdpManager` does not announce a received file, so `Svc.FileDispatcher` cannot be used ([issue 8](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/8)) | The operator sends `seqDispatcher.RUN` after the uplink |
 | The catalog keeps sending what is written during a pass, and stops for good at its end | `STOP_XMIT_CATALOG` does not clear `remainActive`: the next product written restarts the catalog into the closed link, and the next `pass_start` then fails ([issue 9](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/9)) | `pass_start` starts the catalog with `remainActive` false: a product written after the catalog finishes waits for the next pass |
-| The end sequence waits until the catalog is idle | `STOP_XMIT_CATALOG` returns before the file in flight ends, and no channel reports idle | A fixed wait of 60 s |
+| The end sequence waits until the catalog is idle | `STOP_XMIT_CATALOG` returns before the file in flight ends, and no channel reports idle | Nothing waits: the radio is closed first and the file in flight is cut. CFDP class 2 is relied on to finish it in the next pass |
+| `pass_start` sends the catalog whatever happened at start-up | `DpCatalog` cannot load its catalog at initialization ([nasa/fprime issue 6563](https://github.com/nasa/fprime/issues/6563)); without a build `START_XMIT_CATALOG` fails (`XmitUnbuiltCatalog`), `pass_start` ends in `SequencePanic` with the link open, and products written meanwhile are refused (`NotLoaded`) | Row 0 of `seqSched.tbl` runs `startup.wasm`. If that table or sequence is missing, no stored data comes down until `BUILD_CATALOG` and `START_XMIT_CATALOG` are sent from the ground |
+| `CfdpManager` is stopped between passes | It has no stop command; cancelling the transaction fails the file and halts the catalog | Both channels are frozen (`SetChannelFlow FROZEN`): no timer runs and nothing is sent until `pass_start` thaws them. The ground keeps its own timers and may abandon the transfer meanwhile |
+| The downlink queues are empty and stay empty between passes | `ComQueue` has no stop or hold: `FLUSH_ALL_QUEUES` discards what is queued once (file buffers go back to CFDP), and events and telemetry queue again at once ([issue 12](https://github.com/lestarch-autobot/fprime-operational-deployment/issues/12)) | One flush at the end of the pass. The realtime packets discarded remain in the recorded products; the queues refill, dropping the oldest, until the next pass |
 
 - A row is found by the name of its activity, so running `plan-morning` again for the same day writes the same
   rows, and a sequence that stopped at a failed command is repaired by running it again.
 - Three days are written each morning: after a missed morning pass the next two days are still on board.
 - A row due less than 120 s after the sequence runs is not written (`--not-before`): the scheduler skips a row
   it finds late. On the first day, open the link and run the sequence by hand before the first pass.
+- To open the link by hand after a `pass_end`, run `pass_open.wasm` (`seqDispatcher.RUN`) instead of
+  `SET_LINK OPEN` alone: CFDP is still frozen, and a frozen channel completes no uplink. A restart thaws it.
 - The copy on the ground is changed when the sequence is written, not when it has run on board.
 - The emulator follows the plan and flight software follows the rows it was sent. If they differ, data is sent
   into a closed link and lost: the error an operations test should show.

@@ -14,7 +14,7 @@ constant PassiveRateGroupOutputPorts = 10
 constant RateGroupDriverRateGroupPorts = 3
 
 @ Used for command and registration ports
-constant CmdDispatcherComponentCommandPorts = 30
+constant CmdDispatcherComponentCommandPorts = 32
 
 @ Used for uplink/sequencer buffer/response ports
 constant CmdDispatcherSequencePorts = 5
@@ -44,7 +44,7 @@ constant ComQueueBufferPorts = 1
 constant BufferRepeaterOutputPorts = 10
 
 @ Size of port array for DpManager
-constant DpManagerNumPorts = 6
+constant DpManagerNumPorts = 7
 
 @ Size of data product routing port arrays for DpWriter
 constant DpWriterNumPorts = 5
