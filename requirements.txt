@@ -6,4 +6,4 @@
 
 # Link emulator of the standard run (Operational/OperationalDeployment/link), with its fprime-gds plugin.
 # moon.yml needs drop_burst_max.
-fprime-link-emulator[framing] @ git+https://github.com/lestarch-autobot/fprime-link-emulator@ea3986f1344aaf336f1b01db4a9c8b8a579e2735
+fprime-link-emulator[framing] @ git+https://github.com/lestarch-autobot/fprime-link-emulator@4d258fe9ab53e1e2dabc16690a59b968bf091cde
