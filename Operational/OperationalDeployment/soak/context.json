@@ -1,0 +1,14 @@
+{
+  "run_dir": "run",
+  "plan": "run/pass-plan.json",
+  "tables": "run/ops-tables.json",
+  "dictionary": "../../../build-artifacts/aarch64-clang-linux/Operational_OperationalDeployment/dict/OperationalDeploymentTopologyDictionary.json",
+  "seq_dir": "../seq",
+  "known_warnings": "../test/ops/known-warnings.yml",
+  "link_config": "../link/moon.yml",
+  "days": 3,
+  "seed": 20261218,
+  "timezone": "America/Los_Angeles",
+  "collect_at": ["12:00"],
+  "bursts": true
+}

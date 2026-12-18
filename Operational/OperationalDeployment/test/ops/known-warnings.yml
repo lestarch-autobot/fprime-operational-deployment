@@ -1,0 +1,6 @@
+# WARNING_HI events that do not fail a pass. Each is a known behaviour reported as an issue: an entry
+# without its issue is refused. FATAL is never allowed.
+- event: ComCcsds.comQueue.QueueOverflow
+  issue: https://github.com/lestarch-autobot/fprime-operational-deployment/issues/12
+  why: ComQueue cannot be held empty between passes; with the link closed the realtime queues fill and drop
+    the oldest. The recorded copies are not affected.

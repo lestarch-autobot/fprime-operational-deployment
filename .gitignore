@@ -33,3 +33,9 @@ __pycache__/
 # Written each morning by fprime-operational-ground plan-morning
 /Operational/OperationalDeployment/seq/src/bin/morning.rs
 /ground/build/
+
+# Written by a conducted run (test/ops)
+Operational/OperationalDeployment/cache/
+Operational/OperationalDeployment/seq/src/bin/morning_pass.rs
+Operational/OperationalDeployment/seq/src/bin/morning_collect.rs
+Operational/OperationalDeployment/yamcs-data/

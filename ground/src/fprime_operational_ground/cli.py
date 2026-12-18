@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, launch, opsplan, products
+from . import __version__, conduct, launch, ops, opsplan, products, report
 
 
 def _session(args):
@@ -187,6 +187,26 @@ def _plan_morning(args) -> int:
     return 0
 
 
+def _conduct(args) -> int:
+    try:
+        return conduct.run(args.context, args.tests, args.config, args.once)
+    except (ops.ContextError, opsplan.PlanError, OSError) as error:
+        print(f"conduct: {error}", file=sys.stderr)
+        return 1
+
+
+def _soak_report(args) -> int:
+    try:
+        context = ops.Context.load(args.context)
+    except ops.ContextError as error:
+        print(f"soak-report: {error}", file=sys.stderr)
+        return 2
+    stale = None if args.stale_hours is None else args.stale_hours * 3600
+    summary = report.write(context.run_dir, stale)
+    print((context.run_dir / "summary.md").read_text(encoding="utf-8"))
+    return 0 if summary["verdict"] == "pass" else 1
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fprime-operational-ground", description=__doc__
@@ -326,6 +346,29 @@ def _parser() -> argparse.ArgumentParser:
         "--jpeg", action="store_true", help="camera products: write the JPEG"
     )
     dp_check.set_defaults(function=_dp_check)
+
+    run = commands.add_parser(
+        "conduct",
+        help="run the test of each pass of the plan at its time, until stopped (SIGINT)",
+        description="Keeps the pass plan days ahead and runs test/ops/test_morning.py or test_pass.py for each "
+        "pass. Writes passes.jsonl, results/ and the soak report into the run directory of the context.",
+    )
+    run.add_argument("context", type=Path, help="context file of the run (JSON; see test/ops/README.md)")
+    run.add_argument("--tests", type=Path, default=Path("test/ops"), help="directory of the operations tests")
+    run.add_argument(
+        "--config", type=Path, help="start fprime-yamcs from this configuration file (fprime-gds.yml) and stop it at the end"
+    )
+    run.add_argument("--once", action="store_true", help="end when the plan has no pass left")
+    run.set_defaults(function=_conduct)
+
+    soak = commands.add_parser(
+        "soak-report", help="write and print the soak report of a conducted run; exit 1 when the run fails"
+    )
+    soak.add_argument("context", type=Path)
+    soak.add_argument(
+        "--stale-hours", type=float, help="fail when the newest pass record is older: the conductor is silent"
+    )
+    soak.set_defaults(function=_soak_report)
     return parser
 
 

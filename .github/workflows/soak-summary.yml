@@ -1,0 +1,14 @@
+# Publishes the summary of the operational soak run without judging it.
+name: Soak Summary
+
+on:
+  workflow_dispatch:
+
+jobs:
+  summary:
+    runs-on: [self-hosted, soak-test]
+    steps:
+      - name: Summary
+        run: |
+          PYTHONPATH=ground/src python3 -m fprime_operational_ground.report Operational/OperationalDeployment/soak/run \
+              >> "${GITHUB_STEP_SUMMARY}" || true

@@ -83,7 +83,14 @@ def load_passes(path: Path) -> tuple[list[dict], ZoneInfo]:
                 raise PlanError(f"{path}: pass {item.get('name')!r} has kind {item['kind']!r}")
             if not isinstance(item["name"], str) or not NAME.fullmatch(item["name"]):
                 raise PlanError(f"{path}: pass name {item['name']!r} is not letters, digits, '.', '_' and '-'")
-            passes.append({"name": item["name"], "kind": item["kind"], "start": start, "end": end})
+            loop = item.get("loop", "open")
+            radio_end = item.get("radio_end")
+            if radio_end is not None:
+                radio_end = dt.datetime.fromisoformat(str(radio_end))
+            passes.append(
+                {"name": item["name"], "kind": item["kind"], "start": start, "end": end, "loop": loop,
+                 "radio_end": radio_end}
+            )
     except (KeyError, TypeError, ValueError) as error:
         raise PlanError(f"{path}: {error}") from None
     names = [item["name"] for item in passes]
@@ -104,12 +111,16 @@ def activities(
     collect_at: list[dt.time],
     timing: Timing,
     bursts: bool = False,
+    sequence_dir: str = "",
 ) -> list[Activity]:
     """The rows of `days` days from `day`: a start and an end row per pass, and a row per collection run.
 
     With `bursts`, each day also has a burst of data products while the catalog is sent (in the evening
     pass) and one while the link is closed (midway between the morning pass and the pass after it).
+    `sequence_dir` is where the sequences of the rows are on board, such as "uplink/" when the ground stages them.
     """
+    if sequence_dir and not re.fullmatch(r"[A-Za-z0-9._-]+/", sequence_dir):
+        raise PlanError(f"sequence directory {sequence_dir!r}: expected one directory name and a '/'")
     last = day + dt.timedelta(days=days)
     collect_at = sorted(set(collect_at))
     if days * len(collect_at) > TABLES["collect"]["rows"]:
@@ -123,19 +134,19 @@ def activities(
         end = int(item["end"].timestamp()) - timing.end_lead_s
         if end <= start:
             raise PlanError(f"pass {item['name']} is shorter than the start delay and the end lead")
-        wanted.append(Activity("pass", item["name"] + "-start", start, START_SEQUENCE[item["kind"]]))
-        wanted.append(Activity("pass", item["name"] + "-end", end, END_SEQUENCE))
+        wanted.append(Activity("pass", item["name"] + "-start", start, sequence_dir + START_SEQUENCE[item["kind"]]))
+        wanted.append(Activity("pass", item["name"] + "-end", end, sequence_dir + END_SEQUENCE))
         if not bursts:
             continue
         if item["kind"] == "evening":
             due = int(item["start"].timestamp()) + timing.burst_delay_s
             if due < end:  # a pass that ends before its burst has none: its start and end rows matter more
-                wanted.append(Activity("pass", item["name"] + "-burst", due, BURST_SEQUENCE))
+                wanted.append(Activity("pass", item["name"] + "-burst", due, sequence_dir + BURST_SEQUENCE))
         elif item["kind"] == "morning":
             later = [other["start"] for other in passes if other["start"] > item["start"]]
             if later:
                 due = (int(item["end"].timestamp()) + int(later[0].timestamp())) // 2
-                wanted.append(Activity("pass", item["name"] + "-gap-burst", due, BURST_SEQUENCE))
+                wanted.append(Activity("pass", item["name"] + "-gap-burst", due, sequence_dir + BURST_SEQUENCE))
     for offset in range(days):
         date = day + dt.timedelta(days=offset)
         for at in collect_at:
@@ -143,7 +154,7 @@ def activities(
             if due.astimezone(dt.timezone.utc).astimezone(zone).replace(tzinfo=None) != due.replace(tzinfo=None):
                 raise PlanError(f"collection run at {at:%H:%M} does not exist on {date}: the clocks change")
             wanted.append(
-                Activity("collect", f"{date.isoformat()}-collect-{at:%H%M}", int(due.timestamp()), COLLECT_SEQUENCE)
+                Activity("collect", f"{date.isoformat()}-collect-{at:%H%M}", int(due.timestamp()), sequence_dir + COLLECT_SEQUENCE)
             )
     return sorted(wanted, key=lambda item: (item.table, item.due))
 
@@ -228,9 +239,14 @@ def assign(state: dict, wanted: list[Activity], now: int, timing: Timing) -> lis
     return writes
 
 
-def sequence_source(writes: list[tuple[int, Activity]], title: str, gone: list[tuple[int, Activity]] = ()) -> str:
+def sequence_source(
+    writes: list[tuple[int, Activity]], title: str, gone: list[tuple[int, Activity]] = (), table: str | None = None
+) -> str:
     """Rust source of the morning sequence: a SET_ROW_ENABLED(DISABLED) per withdrawn row, a SET_ROW per write,
-    then SAVE_TABLE of each scheduler changed."""
+    then SAVE_TABLE of each scheduler changed. With `table`, the rows of that table only."""
+    if table is not None:
+        writes = [(index, item) for index, item in writes if item.table == table]
+        gone = [(index, item) for index, item in gone if item.table == table]
     lines = [
         f"//! Morning sequence of {title}: writes the rows of the coming days into the scheduler tables and saves",
         "//! both tables. Generated by `fprime-operational-ground plan-morning`; do not edit.",
@@ -282,6 +298,42 @@ def sequence_source(writes: list[tuple[int, Activity]], title: str, gone: list[t
     return "\n".join(lines) + "\n"
 
 
+def sources_by_table(
+    writes: list[tuple[int, Activity]], title: str, gone: list[tuple[int, Activity]] = ()
+) -> dict[str, str]:
+    """One morning sequence per table that changes: the passes and the collection runs are patched apart."""
+    changed = {item.table for _, item in [*writes, *gone]}
+    return {table: sequence_source(writes, title, gone, table) for table in TABLES if table in changed}
+
+
+def extend_plan(path: Path, first_day: dt.date, days: int, seed: int, timezone: str) -> dict:
+    """Write the pass plan of `days` days from `first_day` with the generator of fprime-link-emulator.
+
+    A plan already at `path` gives its seed, time zone and rules, so a day planned before is planned the same
+    again: the passes of a day follow from the day and the seed alone.
+    """
+    from fprime_link_emulator import passplan
+    from fprime_link_emulator.errors import ConfigError
+
+    rules = None
+    path = Path(path)
+    try:
+        if path.exists():
+            before = yaml.safe_load(path.read_text(encoding="utf-8"))
+            if not isinstance(before, dict) or before.get("pass_plan") != 1:
+                raise PlanError(f"{path}: not a pass plan of version 1")
+            seed, timezone = before.get("seed", seed), before.get("timezone", timezone)
+            if before.get("rules") is not None:
+                rules = passplan.Rules.from_dict(before["rules"])
+        plan = passplan.generate(first_day, days, seed, timezone, rules)
+    except ConfigError as error:
+        raise PlanError(f"{path}: {error}") from None
+    temporary = Path(str(path) + ".tmp")
+    temporary.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+    return plan
+
+
 def plan_morning(
     plan: Path,
     state_path: Path,
@@ -291,6 +343,7 @@ def plan_morning(
     timing: Timing,
     now: int | None = None,
     bursts: bool = False,
+    sequence_dir: str = "",
 ) -> tuple[str, list[tuple[int, Activity]], dict, list[tuple[int, Activity]]]:
     """Source of the morning sequence of `day`, its writes, the state after them (not yet stored), and the rows
     it disables.
@@ -306,7 +359,7 @@ def plan_morning(
             raise PlanError(f"{plan}: no morning pass on {day}; give the time the sequence will run")
         now = int(mornings[0]["start"].timestamp())
     state = load_state(state_path)
-    wanted = activities(passes, zone, day, days, collect_at or [], timing, bursts)
+    wanted = activities(passes, zone, day, days, collect_at or [], timing, bursts, sequence_dir)
     first, last = (
         int(dt.datetime.combine(date, dt.time(), tzinfo=zone).timestamp())
         for date in (day, day + dt.timedelta(days=days))

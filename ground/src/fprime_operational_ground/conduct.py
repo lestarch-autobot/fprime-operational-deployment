@@ -1,0 +1,224 @@
+"""The conductor of a run: start the ground, then run the test of each pass at its time until stopped.
+
+    fprime-yamcs (configuration file) -> for each pass of the plan: pytest test/ops -> record -> soak report
+
+The work of a pass is an integration test (test/ops); the conductor only keeps time. It keeps the pass plan
+`days` days ahead, so a morning pass is always planned, and it never commands the flight software itself.
+Stop it with SIGINT or SIGTERM: it ends after the test in progress and stops the fprime-yamcs it started.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import os
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+from . import ops, opsplan, report
+
+TESTS = {"morning": "test_morning.py"}
+DEFAULT_TEST = "test_pass.py"
+YAMCS_START_S = 180
+EMULATOR_START_S = 60
+
+
+class Stop(Exception):
+    """The operator asked the run to end."""
+
+
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def keep_planned(context: ops.Context, now: dt.datetime) -> None:
+    """Plan `days` days from today when the plan is missing or ends sooner. Days already planned do not change."""
+    if not context.generate:
+        return
+    zone_name = context.timezone
+    if context.plan.exists():
+        passes, zone = opsplan.load_passes(context.plan)
+        zone_name = zone.key
+        wanted = now.astimezone(zone).date() + dt.timedelta(days=context.days - 1)
+        if passes and passes[-1]["start"].astimezone(zone).date() >= wanted:
+            return
+    from zoneinfo import ZoneInfo
+
+    today = now.astimezone(ZoneInfo(zone_name)).date()
+    opsplan.extend_plan(context.plan, today, context.days, context.seed, context.timezone)
+
+
+def lead_s(context: ops.Context, item: dict) -> int:
+    return context.morning_lead_s if item["kind"] == "morning" else context.pass_lead_s
+
+
+def pytest_command(context_path: Path, context: ops.Context, tests: Path, item: dict) -> list[str]:
+    return [
+        sys.executable,
+        "-m",
+        "pytest",
+        str(tests / TESTS.get(item["kind"], DEFAULT_TEST)),
+        # A morning step that fails stops the test: later steps would run on a wrong footing. A pass test
+        # only listens, and every check of it is reported
+        *(["-x"] if item["kind"] == "morning" else []),
+        "-p",
+        "no:cacheprovider",
+        "--dictionary",
+        str(context.dictionary),
+        "--data-transport-selection",
+        "yamcs",
+        "--ops-context",
+        str(context_path),
+        "--ops-pass",
+        item["name"],
+        f"--junitxml={context.results / (item['name'] + '.xml')}",
+        "--logs",
+        str(context.results / (item["name"] + "-gds")),
+        "--log-directly",
+    ]
+
+
+def run_test(context_path: Path, context: ops.Context, tests: Path, item: dict) -> dict:
+    """Run the test of one pass and return its record."""
+    context.results.mkdir(parents=True, exist_ok=True)
+    started = utc_now()
+    with (context.results / f"{item['name']}.log").open("w", encoding="utf-8") as log:
+        # Its own session: a SIGINT to the conductor lets the test in progress end
+        code = subprocess.run(
+            pytest_command(context_path, context, tests, item),
+            cwd=tests,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            check=False,
+        ).returncode
+    return {
+        "pass": item["name"],
+        "kind": item["kind"],
+        "start": item["start"].isoformat(),
+        "end": item["end"].isoformat(),
+        "loop": item["loop"],
+        "ran": started.isoformat(),
+        "finished": utc_now().isoformat(),
+        "verdict": "pass" if code == 0 else "fail",
+        "exit_code": code,
+        "observed": ops.load_json(context.results / f"{item['name']}.json", None),
+    }
+
+
+def missed(item: dict, now: dt.datetime) -> dict:
+    return {
+        "pass": item["name"],
+        "kind": item["kind"],
+        "start": item["start"].isoformat(),
+        "end": item["end"].isoformat(),
+        "loop": item["loop"],
+        "ran": None,
+        "finished": now.isoformat(),
+        "verdict": "missed",
+        "exit_code": None,
+        "observed": None,
+    }
+
+
+def start_yamcs(config: Path, context: ops.Context) -> subprocess.Popen:
+    """Start fprime-yamcs from its configuration file alone, and wait for YAMCS to answer."""
+    context.run_dir.mkdir(parents=True, exist_ok=True)
+    log = (context.run_dir / "fprime-yamcs.log").open("a", encoding="utf-8")
+    process = subprocess.Popen(  # pylint: disable=consider-using-with
+        ["fprime-yamcs", "-c", str(config)],
+        cwd=config.parent,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    deadline = time.monotonic() + YAMCS_START_S
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise ops.ContextError(f"fprime-yamcs ended with {process.returncode}; see {log.name}")
+        try:
+            with urllib.request.urlopen(f"http://{context.yamcs}/api/instances/{context.instance}", timeout=5):
+                return process
+        except OSError:
+            time.sleep(2)
+    stop_yamcs(process)
+    raise ops.ContextError(f"YAMCS did not answer at {context.yamcs} in {YAMCS_START_S} s")
+
+
+def stop_yamcs(process: subprocess.Popen) -> None:
+    """Stop the process group this conductor started, and nothing else."""
+    if process.poll() is not None:
+        return
+    os.killpg(process.pid, signal.SIGTERM)
+    try:
+        process.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+
+
+def load_plan(context: ops.Context) -> None:
+    """Give the pass plan to the link emulator, which fprime-yamcs starts after YAMCS answers."""
+    deadline = time.monotonic() + EMULATOR_START_S
+    while True:
+        try:
+            ops.emulator(context.control, f"schedule load {context.plan}")
+            return
+        except OSError as error:
+            if time.monotonic() >= deadline:
+                raise ops.ContextError(f"link emulator at {context.control}: {error}") from None
+            time.sleep(2)
+
+
+def sleep_until(when: dt.datetime, stop: list) -> None:
+    while not stop:
+        remaining = (when - utc_now()).total_seconds()
+        if remaining <= 0:
+            return
+        time.sleep(min(remaining, 1.0))
+    raise Stop()
+
+
+def run(context_path: Path, tests: Path, config: Path | None, once: bool = False) -> int:
+    """Conduct until stopped. `config` starts fprime-yamcs here; without it, one already running is used.
+    `once` ends when no pass is left in the plan (a compressed plan written by hand)."""
+    context_path, tests = Path(context_path).resolve(), Path(tests).resolve()
+    context = ops.Context.load(context_path)
+    stop: list = []
+    for number in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(number, lambda *_: stop.append(True))
+    keep_planned(context, utc_now())
+    yamcs = start_yamcs(Path(config).resolve(), context) if config is not None else None
+    try:
+        load_plan(context)
+        while not stop:
+            now = utc_now()
+            keep_planned(context, now)
+            passes, _ = opsplan.load_passes(context.plan)
+            done = {record["pass"] for record in ops.read_records(context.run_dir)}
+            for item in passes:  # a pass that ended while the conductor was down or busy is on record as missed
+                if item["name"] not in done and item["end"] <= now and item["start"] >= now - dt.timedelta(days=1):
+                    ops.append_record(context.run_dir, missed(item, now))
+                    done.add(item["name"])
+            item = ops.next_pass(passes, done, now)
+            if item is None:
+                if once or not context.generate:
+                    break
+                sleep_until(now + dt.timedelta(minutes=10), stop)
+                continue
+            print(f"{now:%Y-%m-%dT%H:%M:%SZ} next: {item['name']} at {item['start'].isoformat()}", flush=True)
+            sleep_until(item["start"] - dt.timedelta(seconds=lead_s(context, item)), stop)
+            record = run_test(context_path, context, tests, item)
+            ops.append_record(context.run_dir, record)
+            print(f"{utc_now():%Y-%m-%dT%H:%M:%SZ} {item['name']}: {record['verdict']}", flush=True)
+            report.write(context.run_dir)
+    except Stop:
+        pass
+    finally:
+        report.write(context.run_dir)
+        if yamcs is not None:
+            stop_yamcs(yamcs)
+    return 0

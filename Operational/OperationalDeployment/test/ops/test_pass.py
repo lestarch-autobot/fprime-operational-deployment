@@ -1,0 +1,108 @@
+"""A data pass: the flight software opens the link, sends its catalog by CFDP class 2 and closes the link.
+
+The ground listens. It sends nothing, so nothing is resent. Run by the conductor shortly before the pass. See
+README.md.
+"""
+
+import datetime as dt
+import json
+import urllib.request
+from pathlib import Path
+
+import pytest
+from conftest import note_boot_count, realtime, wait_until
+from fprime_operational_ground import ops, products, scan
+
+# Seconds after the scheduled opening within which realtime telemetry must arrive
+OPENING_GRACE_S = 60
+# Seconds after the link is lost for YAMCS to store what arrived
+SETTLE_S = 10
+
+
+def transfers(context) -> dict:
+    """Count of the downlink transfers YAMCS knows, by state. Evidence only: the files are the check."""
+    address = f"http://{context.yamcs}/api/filetransfer/{context.instance}/CfdpService/transfers"
+    try:
+        with urllib.request.urlopen(address, timeout=10) as reply:
+            listed = json.load(reply).get("transfers", [])
+    except (OSError, ValueError) as error:
+        return {"error": str(error)}
+    counts = {}
+    for item in listed:
+        if item.get("direction") == "DOWNLOAD":
+            counts[item.get("state")] = counts.get(item.get("state"), 0) + 1
+    return counts
+
+
+@pytest.fixture(scope="module")
+def listened(context, planned, flight, state, severities, observed):
+    """Follow the pass from its opening to the loss of the link, then take what came down."""
+    result = {"recorded": [], "invalid": [], "files": []}
+    wait_until(planned["start"] + dt.timedelta(seconds=context.start_delay_s))
+    result["opened"] = (
+        flight.fresh("Operational.bootCounter.BootCount", OPENING_GRACE_S + flight.wait_s) is not None
+    )
+    if result["opened"]:
+        result["boot"] = note_boot_count(flight, state, observed, 60)
+    wait_until(ops.link_stop(planned) + dt.timedelta(seconds=SETTLE_S))
+    event_container = next(
+        item["id"]
+        for item in json.loads(Path(context.dictionary).read_text(encoding="utf-8"))["containers"]
+        if item["name"] == "Operational.eventLoggerDp.ComBuffContainer"
+    )
+    context.products.mkdir(parents=True, exist_ok=True)
+    for item in flight.session.downlinked():
+        if item.name in state.fetched:
+            continue
+        packet = flight.session.fetch(item.name)
+        path = context.products / Path(item.name).name.lstrip("._")
+        path.write_bytes(packet)
+        state.fetched.append(item.name)
+        try:
+            product = products.parse(packet)
+        except products.ProductError as error:
+            result["invalid"].append(f"{path.name}: {error}")
+            continue
+        result["files"].append(path.name)
+        if product.container_id == event_container:
+            result["recorded"] += scan.recorded(path, severities)
+    state.store()
+    result["realtime"] = realtime(flight)
+    observed.update(
+        opened=result["opened"],
+        files=len(result["files"]),
+        invalid=result["invalid"],
+        transfers=transfers(context),
+        events=scan.summary([*result["realtime"], *result["recorded"]]),
+        recorded_events=len(result["recorded"]),
+    )
+    return result
+
+
+def test_the_link_opened(listened):
+    """The row of the pass ran pass_start.wasm: realtime telemetry arrived"""
+    assert listened["opened"], "no realtime telemetry after the scheduled opening: the pass did not open"
+
+
+def test_no_restart(listened):
+    """The start count is the one of the pass before"""
+    assert listened["opened"], "the pass did not open"
+    before, count = listened["boot"]
+    assert before is None or count == before, f"BootCount went from {before} to {count} since the last pass"
+
+
+def test_files_arrived_correct(listened):
+    """At least one data product came down, and every file that came down is whole: both hashes pass"""
+    assert not listened["invalid"], f"files that are not whole data products: {listened['invalid']}"
+    assert listened["files"], "no data product came down in the pass"
+
+
+def test_no_fatal_or_unknown_warning_in_realtime(listened, allowed):
+    failing = scan.failures(listened["realtime"], allowed)
+    assert not failing, f"{len(failing)} failing realtime events, first: {failing[0]}"
+
+
+def test_no_fatal_or_unknown_warning_in_the_record(listened, allowed):
+    """The recorded events that came down: they cover the time the link was closed"""
+    failing = scan.failures(listened["recorded"], allowed)
+    assert not failing, f"{len(failing)} failing recorded events, first: {failing[0]}"
