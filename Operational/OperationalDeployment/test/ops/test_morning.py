@@ -13,7 +13,7 @@ from fprime_operational_ground import ops, opsplan, retry, scan
 from fprime_operational_ground.flight import NoEnd
 
 # Seconds a sequence of some tens of commands may take, each answered within the flight software
-SEQUENCE_TIMEOUT_S = 120
+SEQUENCE_TIMEOUT_S = 45
 # Seconds after the scheduled opening before the ground opens the link itself
 OPENING_GRACE_S = 30
 CFDP_CHANNELS = (0, 1)

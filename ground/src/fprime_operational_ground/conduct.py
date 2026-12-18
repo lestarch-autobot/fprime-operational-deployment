@@ -221,10 +221,10 @@ def run(context_path: Path, tests: Path, config: Path | None, once: bool = False
     for number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(number, lambda *_: stop.append(True))
     # No pass from before the conductor first started is its to run or to miss
-    born = ops.load_json(context.run_dir / "conductor.json", None)
-    if born is None:
-        born = {"first_start": utc_now().isoformat()}
-        ops.store_json(context.run_dir / "conductor.json", born)
+    born = ops.load_json(context.run_dir / "conductor.json", None) or {"first_start": utc_now().isoformat()}
+    born.pop("stopped", None)
+    born["plan"] = str(context.plan)  # the report compares it with the record
+    ops.store_json(context.run_dir / "conductor.json", born)
     first_start = dt.datetime.fromisoformat(born["first_start"])
     keep_planned(context, utc_now())
     yamcs = start_yamcs(Path(config).resolve(), context) if config is not None else None
@@ -234,7 +234,11 @@ def run(context_path: Path, tests: Path, config: Path | None, once: bool = False
             now = utc_now()
             keep_planned(context, now)
             passes, _ = opsplan.load_passes(context.plan)
-            done = {record["pass"] for record in ops.read_records(context.run_dir)}
+            records = ops.read_records(context.run_dir)
+            # A test ended by a stop of the conductor has not run its pass: it is run again while the pass
+            # lasts, and the pass is missed after that
+            done = {record["pass"] for record in records if record["verdict"] != "stopped"}
+            patched = any(record["kind"] == "morning" and record["verdict"] in ("pass", "fail") for record in records)
             for item in passes:  # a pass that ended while the conductor was down or busy is on record as missed
                 if item["name"] in done or item["end"] > now:
                     continue
@@ -249,13 +253,19 @@ def run(context_path: Path, tests: Path, config: Path | None, once: bool = False
                 continue
             print(f"{now:%Y-%m-%dT%H:%M:%SZ} next: {item['name']} at {item['start'].isoformat()}", flush=True)
             sleep_until(item["start"] - dt.timedelta(seconds=lead_s(context, item)), stop)
-            record = run_test(context_path, context, tests, item, stop)
+            if item["kind"] != "morning" and not patched:
+                # No morning test has run in this run: no row on board opens this pass, and nothing is judged
+                record = {**missed(item, utc_now()), "verdict": "waiting"}
+            else:
+                record = run_test(context_path, context, tests, item, stop)
             ops.append_record(context.run_dir, record)
             print(f"{utc_now():%Y-%m-%dT%H:%M:%SZ} {item['name']}: {record['verdict']}", flush=True)
             report.write(context.run_dir, plan=context.plan)
     except Stop:
         pass
     finally:
+        if stop:  # stopped on purpose: the report says so, and does not take the silence for a failure
+            ops.store_json(context.run_dir / "conductor.json", {**born, "stopped": utc_now().isoformat()})
         report.write(context.run_dir, plan=context.plan)
         if yamcs is not None:
             stop_yamcs(yamcs)

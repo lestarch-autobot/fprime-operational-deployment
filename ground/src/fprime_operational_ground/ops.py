@@ -108,9 +108,14 @@ class GroundState:
         self.boot_count: int | None = data.get("boot_count")
         self.staged: dict[str, str] = data.get("staged", {})
         self.fetched: list[str] = data.get("fetched", [])
+        # Name to size of the files that were not whole: looked at again only when they changed
+        self.invalid: dict[str, int] = data.get("invalid", {})
 
     def store(self) -> None:
-        store_json(self.path, {"boot_count": self.boot_count, "staged": self.staged, "fetched": self.fetched})
+        store_json(
+            self.path,
+            {"boot_count": self.boot_count, "staged": self.staged, "fetched": self.fetched, "invalid": self.invalid},
+        )
 
 
 def digest(data: bytes) -> str:

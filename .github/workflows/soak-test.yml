@@ -26,7 +26,6 @@ jobs:
         run: |
           status=0
           PYTHONPATH=ground/src python3 -m fprime_operational_ground.report "${SOAK}/run" --stale-hours 16 \
-              --plan "${SOAK}/run/pass-plan.json" \
               >> "${GITHUB_STEP_SUMMARY}" || status=$?
           exit "${status}"
       - uses: actions/upload-artifact@v4

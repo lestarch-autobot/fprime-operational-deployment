@@ -37,6 +37,12 @@ mkdir -p "${dictionary}"
 cp "${artifacts}/OperationalDeploymentTopologyDictionary.json" "${dictionary}/"
 cp "${artifacts}/OperationalDeploymentTopologyDictionary.json" seq/dictionary/
 
+# The directory on the flight computer is this run's: a new one, or one an earlier setup.sh marked
+ssh -n "${flight}" "if [ -e ${remote} ] && [ ! -e ${remote}/.operational-soak ]; then exit 3; fi; \
+    mkdir -p ${remote} && cd ${remote} && touch .operational-soak \
+    && rm -rf DpCat uplink collectSched.tbl bootCount.dat fsw.log fsw.pid && mkdir uplink" \
+    || { [ $? -eq 3 ] && echo "setup: ${flight}:${remote} exists and is not a directory of a soak run; name another" >&2 \
+         || echo "setup: cannot prepare ${flight}:${remote}" >&2; exit 1; }
 # A new campaign: no record, table rows, staged sequences, ground archive or start count carried over. The
 # record and the YAMCS archive of the run before are kept aside.
 if [ -d soak/run ] || [ -d yamcs-data ]; then
@@ -46,11 +52,6 @@ if [ -d soak/run ] || [ -d yamcs-data ]; then
     [ ! -d yamcs-data ] || mv yamcs-data "${old}/yamcs-data"
 fi
 mkdir -p soak/run
-# The directory on the flight computer is this run's: a new one, or one an earlier setup.sh marked
-ssh -n "${flight}" "if [ -e ${remote} ] && [ ! -e ${remote}/.operational-soak ]; then exit 3; fi; \
-    mkdir -p ${remote} && cd ${remote} && touch .operational-soak \
-    && rm -rf DpCat uplink collectSched.tbl bootCount.dat fsw.log fsw.pid && mkdir uplink" \
-    || { echo "setup: ${flight}:${remote} exists and is not a directory of a soak run; name another" >&2; exit 1; }
 scp -q "${artifacts}/Operational_OperationalDeployment" "${artifacts}/PrmDb.dat" "${artifacts}/seqSched.tbl" \
     "${artifacts}/startup.wasm" "${flight}:${remote}/"
 
@@ -61,15 +62,16 @@ systemd-run --user --unit "${unit}" --collect --working-directory "$(pwd)" \
     --property StandardOutput="append:$(pwd)/soak/run/conduct.log" --property StandardError=inherit \
     fprime-operational-ground conduct "${context}" --config fprime-gds.yml
 # From here a failure stops the conductor again: no half-started run is left
-trap 'systemctl --user stop "${unit}" || true' ERR
+trap 'systemctl --user stop "${unit}" || true' EXIT
 answered=no
 for _ in $(seq 60); do
     curl -s -o /dev/null --max-time 5 localhost:8090/api/instances/fprime-project && { answered=yes; break; }
     systemctl --user is-active --quiet "${unit}" || { tail -n 20 soak/run/conduct.log >&2; exit 1; }
     sleep 3
 done
-[ "${answered}" = yes ] || { echo "setup: YAMCS did not answer in 180 s" >&2; false; }
+[ "${answered}" = yes ] || { echo "setup: YAMCS did not answer in 180 s" >&2; exit 1; }
 gateway="$(ssh -n "${flight}" 'echo ${SSH_CLIENT%% *}')"
 ssh -n "${flight}" "cd ${remote} && (setsid nohup ./Operational_OperationalDeployment -a ${gateway} -p 50001 >> fsw.log 2>&1 < /dev/null & echo \$! > fsw.pid)"
+trap - EXIT
 echo "setup: conductor ${unit} started; flight software started on ${flight}, connecting to ${gateway}:50001"
 echo "setup: enable lingering (loginctl enable-linger) for the run to outlive this login"

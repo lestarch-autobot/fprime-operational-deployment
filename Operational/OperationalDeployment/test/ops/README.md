@@ -9,7 +9,9 @@ A run is conducted by three things, each started by one command:
 3. **Conductor**: `fprime-operational-ground conduct context.json --config fprime-gds.yml`. It starts the
    ground, keeps the pass plan `days` days ahead, runs the test of each pass shortly before its time, and
    writes the record. It sends nothing to the flight software itself. It runs until SIGINT or SIGTERM,
-   which also ends a test in progress (recorded as `stopped`). It refuses to start when a YAMCS already
+   which also ends a test in progress (recorded as `stopped`, and run again if the conductor is back while
+   the pass lasts). Until a morning test has run in a run, no row on board opens a data pass: those passes
+   are recorded as `waiting` and not judged. It refuses to start when a YAMCS already
    answers at its address: that one is not its own.
 
 ```
@@ -41,7 +43,7 @@ its catalog by CFDP class 2 and closes the link, all from its scheduler rows.
 | --- | --- |
 | The link opened | No realtime telemetry within 60 s of the scheduled opening |
 | No restart | `BootCount` differs from the pass before |
-| Files arrived correct | No data product came down, or a file that came down fails its header or data hash. Such a file is looked at again in the next pass |
+| Files arrived correct | No data product came down, or a file that came down fails its header or data hash. Such a file fails the pass that first sees it, and is looked at again only when it has changed |
 | Realtime events | A FATAL, or a WARNING_HI outside the allowed list |
 | Recorded events | The same, in the event containers that came down: they cover the time the link was closed. Also when no event container came down: nothing was scanned |
 
@@ -74,14 +76,15 @@ realtime and in the record.
 
 ## The record
 
-In `run_dir` of the context: `passes.jsonl` (one line per pass: verdict `pass`, `fail`, `missed` or `stopped`, and what
+In `run_dir` of the context: `passes.jsonl` (one line per pass: verdict `pass`, `fail`, `missed`, `stopped` or `waiting`, and what
 the test observed), `results/` (per pass: observations, JUnit report, test log), `products/` (the files that
 came down), `summary.json` and `summary.md` (the soak report). A pass that ended while the conductor was not
 running is recorded as `missed`, from the first start of the conductor on (`conductor.json`).
 
 The report fails on a pass that failed or was missed, on a restart of the flight software, on a pass of the
 plan that ended without a record, and, with `--stale-hours`, on a conductor that has put nothing on record
-for that long.
+for that long. A conductor stopped on purpose (`soak/stop.sh`, SIGINT, SIGTERM) is stated at the top of the
+report and its silence is not a failure; `stopped` and `waiting` records are counted as not judged.
 
 ## Context file
 

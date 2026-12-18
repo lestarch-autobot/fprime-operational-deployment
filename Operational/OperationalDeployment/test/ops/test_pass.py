@@ -52,25 +52,31 @@ def listened(context, planned, flight, state, severities, observed):
     )
     context.products.mkdir(parents=True, exist_ok=True)
     result["containers"] = 0
-    for item in flight.session.downlinked():
-        if item.name in state.fetched:
-            continue
-        packet = flight.session.fetch(item.name)
-        path = context.products / Path(item.name).name.lstrip("._")
-        path.write_bytes(packet)
-        try:
-            product = products.parse(packet)
-            events = scan.recorded(path, severities) if product.container_id == event_container else None
-        except (products.ProductError, scan.ScanError) as error:
-            # Not marked as fetched: a file that is whole in a later pass is taken then
-            result["invalid"].append(f"{path.name}: {error}")
-            continue
-        state.fetched.append(item.name)
-        result["files"].append(path.name)
-        if events is not None:
-            result["containers"] += 1
-            result["recorded"] += events
-    state.store()
+    try:
+        for item in flight.session.downlinked():
+            if item.name in state.fetched:
+                continue
+            packet = flight.session.fetch(item.name)
+            if state.invalid.get(item.name) == len(packet):
+                continue  # failed the pass that first saw it; taken again only when it has changed
+            path = context.products / Path(item.name).name.lstrip("._")
+            path.write_bytes(packet)
+            try:
+                product = products.parse(packet)
+                events = scan.recorded(path, severities) if product.container_id == event_container else None
+            except (products.ProductError, scan.ScanError) as error:
+                # Not marked as fetched: a file that is whole in a later pass is taken then
+                state.invalid[item.name] = len(packet)
+                result["invalid"].append(f"{path.name}: {error}")
+                continue
+            state.invalid.pop(item.name, None)
+            state.fetched.append(item.name)
+            result["files"].append(path.name)
+            if events is not None:
+                result["containers"] += 1
+                result["recorded"] += events
+    finally:
+        state.store()
     result["realtime"] = realtime(flight)
     observed.update(
         opened=result["opened"],

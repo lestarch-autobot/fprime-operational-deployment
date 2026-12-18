@@ -6,6 +6,8 @@ this package (CFDP and the downlink bucket).
 
 from __future__ import annotations
 
+import time
+
 from fprime_gds.common.testing_fw import predicates
 
 from . import retry
@@ -125,6 +127,8 @@ class Flight:
         state = [None]
 
         def send() -> None:
+            if state[0] is not None:  # the cancel of the try before, or what made it fail at once, settles
+                time.sleep(self.wait_s)
             state[0] = self.session.uplink(data, destination, reliable=True, cancel_unfinished=True)
 
         return retry.attempt(

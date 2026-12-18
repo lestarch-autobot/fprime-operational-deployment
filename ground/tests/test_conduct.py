@@ -145,8 +145,30 @@ def test_a_pass_that_ended_without_a_record_fails_the_report(tmp_path):
     assert report.build(tmp_path, NOW, plan=plan)["verdict"] == "pass"  # no conductor yet: nothing was its to run
     ops.store_json(tmp_path / "conductor.json", {"first_start": "2026-12-18T09:00:00+00:00"})
     assert report.build(tmp_path, NOW, plan=plan)["failures"] == ["gone: ended without a record"]
+    ops.append_record(tmp_path, record("gone", "stopped", "2026-12-18T10:10:00+00:00"))
+    assert report.build(tmp_path, NOW, plan=plan)["failures"] == ["gone: ended without a record"]
     ops.append_record(tmp_path, record("gone", "pass", "2026-12-18T10:31:00+00:00"))
     assert report.build(tmp_path, NOW, plan=plan)["verdict"] == "pass"
+    # The plan the conductor named is the default, and one that cannot be read is a failure, not a pass
+    ops.store_json(tmp_path / "conductor.json", {"first_start": "2026-12-18T07:00:00+00:00", "plan": str(plan)})
+    assert report.build(tmp_path, NOW)["failures"] == ["before: ended without a record"]
+    plan.unlink()
+    assert "cannot be read" in report.build(tmp_path, NOW)["failures"][0]
+
+
+def test_a_conductor_stopped_on_purpose_is_stated_and_not_failed_for_its_silence(tmp_path):
+    plan = tmp_path / "pass-plan.json"
+    plan.write_text(json.dumps({"pass_plan": 1, "timezone": "UTC", "passes": [
+        {"name": "a", "kind": "short", "start": "2026-12-18T08:00:00+00:00", "end": "2026-12-18T08:30:00+00:00"},
+        {"name": "b", "kind": "short", "start": "2026-12-18T10:00:00+00:00", "end": "2026-12-18T10:30:00+00:00"},
+    ]}))
+    ops.store_json(tmp_path / "conductor.json", {"first_start": "2026-12-18T07:00:00+00:00", "plan": str(plan),
+                                                  "stopped": "2026-12-18T09:00:00+00:00"})
+    ops.append_record(tmp_path, record("a", "pass", "2026-12-18T08:31:00+00:00"))
+    summary = report.build(tmp_path, NOW, stale_after_s=60)
+    assert summary["verdict"] == "pass" and summary["conductor_stopped"] == "2026-12-18T09:00:00+00:00"
+    report.write(tmp_path)
+    assert "The conductor was stopped at" in (tmp_path / "summary.md").read_text()
 
 
 def test_a_record_line_cut_short_is_dropped_and_the_next_record_starts_a_line(tmp_path):
@@ -183,9 +205,46 @@ def test_the_conductor_records_missed_passes_only_from_its_first_start(tmp_path,
 
     monkeypatch.setattr(conduct, "run_test", run_test)
     assert conduct.run(tmp_path / "context.json", tmp_path, None, once=True) == 0
-    assert ran == ["next"]
+    # No morning test has run in this run: the data pass is not run and not judged
+    assert ran == []
     assert [(item["pass"], item["verdict"]) for item in ops.read_records(loaded.run_dir)] == [
-        ("down", "missed"), ("next", "pass")]
+        ("down", "missed"), ("next", "waiting")]
+    assert ops.load_json(loaded.run_dir / "conductor.json", {})["plan"] == str(loaded.plan)
+
+
+def conducted(tmp_path, monkeypatch, verdicts):
+    """Run the conductor over a morning and an evening pass; `verdicts` gives the verdict of each test run."""
+    loaded = context(tmp_path, generate=False)
+    loaded.plan.write_text(json.dumps({"pass_plan": 1, "timezone": "UTC", "passes": [
+        {"name": "m", "kind": "morning", "start": "2026-12-18T12:10:00+00:00", "end": "2026-12-18T12:20:00+00:00",
+         "loop": "open"},
+        {"name": "e", "kind": "evening", "start": "2026-12-18T13:00:00+00:00", "end": "2026-12-18T13:30:00+00:00",
+         "loop": "open"},
+    ]}))
+    clock = [NOW]
+    monkeypatch.setattr(conduct, "utc_now", lambda: clock[0])
+    monkeypatch.setattr(conduct, "load_plan", lambda context: None)
+    monkeypatch.setattr(conduct.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + dt.timedelta(seconds=s)))
+    ran, verdicts = [], list(verdicts)
+
+    def run_test(path, context, tests, item, stop):
+        ran.append(item["name"])
+        clock[0] += dt.timedelta(seconds=60)
+        return {**conduct.missed(item, clock[0]), "verdict": verdicts.pop(0)}
+
+    monkeypatch.setattr(conduct, "run_test", run_test)
+    assert conduct.run(tmp_path / "context.json", tmp_path, None, once=True) == 0
+    return ran, [(item["pass"], item["verdict"]) for item in ops.read_records(loaded.run_dir)]
+
+
+def test_data_passes_are_run_once_a_morning_test_has_run(tmp_path, monkeypatch):
+    assert conducted(tmp_path, monkeypatch, ["pass", "pass"]) == (["m", "e"], [("m", "pass"), ("e", "pass")])
+
+
+def test_a_stopped_test_is_run_again_while_its_pass_lasts(tmp_path, monkeypatch):
+    ran, records = conducted(tmp_path, monkeypatch, ["stopped", "pass", "pass"])
+    assert ran == ["m", "m", "e"]
+    assert records == [("m", "stopped"), ("m", "pass"), ("e", "pass")]
 
 
 def test_an_allowed_warning_must_be_a_warning_hi_of_the_dictionary():
@@ -196,3 +255,21 @@ def test_an_allowed_warning_must_be_a_warning_hi_of_the_dictionary():
     for name in ("A.b.Fatal", "A.b.Wran"):
         with pytest.raises(scan.ScanError, match=name):
             scan.check_allowed({name: "https://x/1"}, table)
+
+
+def test_a_stop_ends_the_test_in_progress_and_its_record_says_stopped(tmp_path, monkeypatch):
+    loaded = context(tmp_path)
+    monkeypatch.setattr(conduct, "pytest_command", lambda *_: ["sleep", "60"])
+    record = conduct.run_test(tmp_path / "context.json", loaded, tmp_path, passes()[0], [True])
+    assert record["verdict"] == "stopped" and record["exit_code"] != 0
+    monkeypatch.setattr(conduct, "pytest_command", lambda *_: ["false"])
+    assert conduct.run_test(tmp_path / "context.json", loaded, tmp_path, passes()[0], [])["verdict"] == "fail"
+
+
+def test_a_yamcs_that_already_answers_is_not_used(tmp_path, monkeypatch):
+    import contextlib
+
+    monkeypatch.setattr(conduct.urllib.request, "urlopen", lambda *_, **__: contextlib.nullcontext())
+    monkeypatch.setattr(conduct.subprocess, "Popen", lambda *_, **__: pytest.fail("started fprime-yamcs"))
+    with pytest.raises(ops.ContextError, match="already answers"):
+        conduct.start_yamcs(tmp_path / "fprime-gds.yml", context(tmp_path))

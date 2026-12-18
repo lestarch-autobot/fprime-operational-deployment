@@ -7,6 +7,8 @@ and the recorded events. The run fails on a pass that failed or was missed, and 
 from __future__ import annotations
 
 import datetime as dt
+import json
+import os
 from pathlib import Path
 
 from . import records as record_files
@@ -20,14 +22,19 @@ def unrecorded(run_dir: Path, plan: Path, records: list[dict], now: dt.datetime)
     """Passes of the plan (JSON) that ended since the conductor first started and have no record: the
     conductor is down, or did not come back to them."""
     born = record_files.load_json(Path(run_dir) / "conductor.json", None)
-    document = record_files.load_json(plan, None)
-    if born is None or document is None:
+    if born is None:
         return []
+    try:
+        document = json.loads(Path(plan).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return [f"the plan cannot be read: {error}"]
     first_start = dt.datetime.fromisoformat(born["first_start"])
-    named = {record["pass"] for record in records}
+    named = {record["pass"] for record in records if record["verdict"] != "stopped"}
     late = now - dt.timedelta(seconds=UNRECORDED_AFTER_S)
+    if born.get("stopped"):  # a conductor stopped on purpose owes no record of what came after
+        late = min(late, dt.datetime.fromisoformat(born["stopped"]))
     return [
-        item["name"]
+        f"{item['name']}: ended without a record"
         for item in document.get("passes", [])
         if item["name"] not in named and first_start < dt.datetime.fromisoformat(item["end"]) <= late
     ]
@@ -38,9 +45,13 @@ def build(
 ) -> dict:
     """Summary of the run. With `stale_after_s`, a newest record older than that fails the run: the conductor
     has stopped, or the flight software no longer gives it a pass to finish. With `plan`, so does a pass
-    that ended without a record. A restart of the flight software fails the run."""
+    that ended without a record; by default the plan is the one the conductor named. A restart of the flight
+    software fails the run. A conductor stopped on purpose is stated, and its silence is not a failure."""
     now = now or dt.datetime.now(dt.timezone.utc)
     records = record_files.read_records(run_dir)
+    born = record_files.load_json(Path(run_dir) / "conductor.json", None) or {}
+    stopped = born.get("stopped")
+    plan = plan or born.get("plan")
     failures, events = [], {}
     files = invalid = restarts = 0
     for record in records:
@@ -53,20 +64,19 @@ def build(
             failures.append(f"{record['pass']}: the flight software restarted (start count {before} to {count})")
         for name, count in (observed.get("events") or {}).items():
             events[name] = events.get(name, 0) + count
-        if record["verdict"] not in ("pass", "stopped"):
+        if record["verdict"] not in ("pass", "stopped", "waiting"):
             failures.append(f"{record['pass']}: {record['verdict']}")
     newest = max((record["finished"] for record in records), default=None)
-    if stale_after_s is not None:
+    if stale_after_s is not None and not stopped:
         # Before the first record, the start of the conductor is the last sign of it
-        born = record_files.load_json(Path(run_dir) / "conductor.json", None)
-        latest = newest or (born or {}).get("first_start")
+        latest = newest or born.get("first_start")
         age = None if latest is None else (now - dt.datetime.fromisoformat(latest)).total_seconds()
         if age is None:
             failures.append("no conductor and no pass on record")
         elif age > stale_after_s:
             failures.append(f"nothing on record for {age / 3600:.1f} h: conductor silent")
     if plan is not None:
-        failures += [f"{name}: ended without a record" for name in unrecorded(run_dir, plan, records, now)]
+        failures += unrecorded(run_dir, Path(plan), records, now)
     days = sorted({record["start"][:10] for record in records})
     return {
         "generated": now.isoformat(),
@@ -77,6 +87,13 @@ def build(
         "passed": sum(record["verdict"] == "pass" for record in records),
         "failed": sum(record["verdict"] == "fail" for record in records),
         "missed": sum(record["verdict"] == "missed" for record in records),
+        # Not judged: a test ended by a stop of the conductor, a data pass before the first morning test
+        "stopped": sum(record["verdict"] == "stopped" for record in records),
+        "waiting": sum(record["verdict"] == "waiting" for record in records),
+        "passes_without_recorded_events": sum(
+            (record.get("observed") or {}).get("event_containers") == 0 for record in records
+        ),
+        "conductor_stopped": stopped,
         "files": files,
         "invalid_files": invalid,
         "restarts": restarts,
@@ -89,12 +106,21 @@ def markdown(summary: dict, records: list[dict], last: int = 20) -> str:
     lines = [
         f"## Operational soak: {summary['verdict'].upper()}",
         "",
-        "| Days | Passes | Passed | Failed | Missed | Files down | Invalid files | Restarts |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Days | Records | Passed | Failed | Missed | Not judged | Files down | Invalid files | Restarts |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         f"| {summary['days']} | {summary['passes']} | {summary['passed']} | {summary['failed']} | "
-        f"{summary['missed']} | {summary['files']} | {summary['invalid_files']} | {summary['restarts']} |",
+        f"{summary['missed']} | {summary['stopped'] + summary['waiting']} | {summary['files']} | "
+        f"{summary['invalid_files']} | {summary['restarts']} |",
         "",
     ]
+    if summary["conductor_stopped"]:
+        lines += [f"**The conductor was stopped at {summary['conductor_stopped']}: nothing is conducted.**", ""]
+    if summary["stopped"] or summary["waiting"]:
+        lines += [
+            f"Not judged: {summary['stopped']} tests ended by a stop of the conductor, {summary['waiting']} data "
+            "passes before the first morning test of the run.",
+            "",
+        ]
     if summary["failures"]:
         lines += ["### Failures", ""] + [f"- {item}" for item in summary["failures"]] + [""]
     if summary["events"]:
@@ -114,7 +140,10 @@ def markdown(summary: dict, records: list[dict], last: int = 20) -> str:
 def write(run_dir: Path, stale_after_s: float | None = None, plan: Path | None = None) -> dict:
     summary = build(run_dir, stale_after_s=stale_after_s, plan=plan)
     record_files.store_json(Path(run_dir) / "summary.json", summary)
-    (Path(run_dir) / "summary.md").write_text(markdown(summary, record_files.read_records(run_dir)), encoding="utf-8")
+    text = markdown(summary, record_files.read_records(run_dir))
+    temporary = Path(run_dir) / f"summary.md.{os.getpid()}.tmp"
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(Path(run_dir) / "summary.md")
     return summary
 
 
@@ -125,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m fprime_operational_ground.report", description=main.__doc__)
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--stale-hours", type=float, help="fail when the newest pass record is older")
-    parser.add_argument("--plan", type=Path, help="pass plan (JSON): fail on a pass that ended without a record")
+    parser.add_argument("--plan", type=Path, help="pass plan (JSON), by default the one the conductor named")
     args = parser.parse_args(argv)
     summary = write(args.run_dir, None if args.stale_hours is None else args.stale_hours * 3600, args.plan)
     print((args.run_dir / "summary.md").read_text(encoding="utf-8"))
