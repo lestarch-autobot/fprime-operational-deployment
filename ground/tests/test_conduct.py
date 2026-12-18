@@ -132,6 +132,9 @@ def test_a_restart_alone_fails_the_report_and_a_stopped_test_does_not(tmp_path):
     other = tmp_path / "other"
     ops.append_record(other, record("s", "stopped", "2026-12-18T10:11:00+00:00"))
     assert report.build(other, NOW)["failures"] == ["no pass has been judged"]
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"passes": [{"name": "m", "kind": "morning", "end": "2026-12-19T08:00:00+00:00"}]}))
+    assert report.build(other, NOW, plan=plan)["verdict"] == "pass"  # the first morning test is still to come
     ops.append_record(other, record("t", "pass", "2026-12-18T11:11:00+00:00"))
     assert report.build(other, NOW)["verdict"] == "pass"
 

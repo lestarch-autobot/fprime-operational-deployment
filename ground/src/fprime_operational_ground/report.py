@@ -40,6 +40,14 @@ def unrecorded(run_dir: Path, plan: Path, records: list[dict], now: dt.datetime)
     ]
 
 
+def morning_to_come(plan, now: dt.datetime) -> bool:
+    try:
+        passes = json.loads(Path(plan).read_text(encoding="utf-8")).get("passes", [])
+    except (OSError, ValueError, TypeError):
+        return False
+    return any(item["kind"] == "morning" and dt.datetime.fromisoformat(item["end"]) > now for item in passes)
+
+
 def build(
     run_dir: Path, now: dt.datetime | None = None, stale_after_s: float | None = None, plan: Path | None = None
 ) -> dict:
@@ -78,7 +86,9 @@ def build(
     if plan is not None:
         failures += unrecorded(run_dir, Path(plan), records, now)
     if records and all(record["verdict"] in ("stopped", "waiting") for record in records):
-        failures.append("no pass has been judged")
+        # Not while the first morning test is still to come: a run set up in the afternoon waits for it
+        if not morning_to_come(plan, now):
+            failures.append("no pass has been judged")
     days = sorted({record["start"][:10] for record in records})
     return {
         "generated": now.isoformat(),
