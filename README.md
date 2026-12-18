@@ -336,6 +336,21 @@ uplinked PDUs, so use it for class 1 downlink only.
 starts the YAMCS run with the link emulator, sends commands, reads events and telemetry, uplinks files by
 CFDP, and downloads, checks and decodes the downlinked data products, including the JPEG of a camera product.
 
+### Conducted run and soak
+
+`fprime-operational-ground conduct soak/context.json --config fprime-gds.yml` runs the deployment day after
+day until it is stopped: it starts `fprime-yamcs` from its configuration file, keeps the pass plan three days
+ahead, and runs an integration test for each pass at its time. The morning test plans, stages the pass
+sequences and patches both scheduler tables; the pass test confirms that files came down correct and scans
+the realtime and the recorded events. See
+[`test/ops`](Operational/OperationalDeployment/test/ops/README.md).
+
+[`soak/setup.sh`](Operational/OperationalDeployment/soak/setup.sh) installs the flight software on the flight
+computer and starts the conductor as a user service; `soak/stop.sh` stops both. Three workflows wrap it on
+the `soak-test` runner: `Soak Setup` (manual) starts a run, `Soak Test` (every 2 h) publishes the report of
+the run and fails when a pass failed or was missed or the conductor is silent, `Soak Summary` (manual)
+publishes the report only. The repeating job sends nothing: the link is closed between passes.
+
 ## Testing
 
 | Tests | Command |
@@ -343,6 +358,7 @@ CFDP, and downloads, checks and decodes the downlinked data products, including 
 | Unit tests | `fprime-util generate --ut && fprime-util check` in `Operational/Components/SensorDataProducer` |
 | Integration tests | [`Operational/OperationalDeployment/test/int`](Operational/OperationalDeployment/test/int/README.md) |
 | Sequences | `fprime-wasm test` and `fprime-wasm verify` in `Operational/OperationalDeployment/seq` |
+| Operations: morning and pass tests, run by the conductor | [`Operational/OperationalDeployment/test/ops`](Operational/OperationalDeployment/test/ops/README.md) |
 
 ## Sizing
 

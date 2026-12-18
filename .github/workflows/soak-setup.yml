@@ -1,0 +1,41 @@
+# Starts the operational soak run on the bench. The run itself is conducted by the service this starts
+# (Operational/OperationalDeployment/test/ops/README.md), not by CI.
+name: Soak Setup
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifacts:
+        description: Directory on the runner with the aarch64 flight build (see soak/setup.sh)
+        required: true
+      environment:
+        description: Script on the runner that activates the Python environment and fprime-wasm
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: operational-soak
+
+env:
+  SOAK: Operational/OperationalDeployment/soak
+  ARTIFACTS: ${{ inputs.artifacts }}
+  ENVIRONMENT: ${{ inputs.environment }}
+
+jobs:
+  setup:
+    runs-on: [self-hosted, soak-test]
+    steps:
+      # Before the checkout, with the scripts of the run in progress: the workspace is where it runs
+      - name: Stop a run in progress
+        run: if [ -x "${SOAK}/stop.sh" ]; then "${SOAK}/stop.sh"; fi
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          # The records of the runs (soak/run, soak/old, yamcs-data) are untracked files of this workspace
+          clean: false
+      - name: Start the run
+        run: |
+          . "${ENVIRONMENT}"
+          pip install -q -r requirements.txt ./ground
+          "${SOAK}/setup.sh" "${ARTIFACTS}"

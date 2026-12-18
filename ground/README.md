@@ -72,6 +72,17 @@ fprime-operational-ground dp-fetch --output products --jpeg     # products/<name
   only as the event `RxDestPathRejected`.
 - A downlinked product stays on board until `DataProducts.dpCat.DELETE_DP` removes it.
 
+## Conducting a run
+
+| Command | Does |
+| --- | --- |
+| `conduct <context.json> [--config fprime-gds.yml] [--once]` | Runs the test of each pass of the plan at its time until SIGINT or SIGTERM; with `--config` it starts `fprime-yamcs` from that file and stops it at the end |
+| `soak-report <context.json> [--stale-hours N]` | Writes and prints the report of the run; exits 1 when a pass failed or was missed, or the newest record is older than N hours |
+
+The tests, the record and the context file are described in
+[`test/ops`](../Operational/OperationalDeployment/test/ops/README.md). `retry.py` holds the resend rule
+(5 tries, round trip from the emulator profile), `scan.py` the event scan and the allowed-warning list.
+
 ## Tests
 
 ```shell

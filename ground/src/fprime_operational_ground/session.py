@@ -93,10 +93,13 @@ class Session:
         destination: str,
         reliable: bool = False,
         timeout: float | None = None,
+        cancel_unfinished: bool = False,
     ) -> str:
         """Uplink a file by CFDP and return the transfer state the ground reports.
 
         Waits up to timeout seconds for the transfer to end, by default uplink_timeout of the size.
+
+        With `cancel_unfinished`, a transfer still under way at the timeout is cancelled.
 
         Unreliable (class 1) transfers are unacknowledged: COMPLETED only says the ground sent every PDU.
         The flight software rejects a destination outside its receive directory with the event
@@ -113,6 +116,9 @@ class Session:
             YamcsTimeout
         ):  # the state says how far the transfer got
             transfer.await_complete(timeout=timeout)
+        if cancel_unfinished and transfer.state not in ("COMPLETED", "FAILED", "CANCELLING"):
+            with contextlib.suppress(Exception):  # it may have ended meanwhile
+                transfer.cancel()
         return transfer.state
 
     def downlinked(self, substring: str = "") -> list:

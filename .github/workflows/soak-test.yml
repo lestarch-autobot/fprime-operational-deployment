@@ -1,0 +1,37 @@
+# Publishes the state of the operational soak run and fails when it has failed: a pass that failed or was
+# missed (FATAL, a WARNING_HI outside test/ops/known-warnings.yml, a restart, no or damaged files), or a
+# conductor that has been silent for 16 hours (the night is the longest gap between passes). Sends nothing to the flight software: the
+# link is closed between passes.
+name: Soak Test
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The checkout the conductor runs from: soak-setup.yml checks out into this same workspace
+  SOAK: Operational/OperationalDeployment/soak
+
+jobs:
+  report:
+    runs-on: [self-hosted, soak-test]
+    steps:
+      - name: Report
+        run: |
+          status=0
+          PYTHONPATH=ground/src python3 -m fprime_operational_ground.report "${SOAK}/run" --stale-hours 16 \
+              >> "${GITHUB_STEP_SUMMARY}" || status=$?
+          exit "${status}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-record
+          path: |
+            ${{ env.SOAK }}/run/passes.jsonl
+            ${{ env.SOAK }}/run/summary.json
+            ${{ env.SOAK }}/run/results/*.json
+            ${{ env.SOAK }}/run/results/*.xml
