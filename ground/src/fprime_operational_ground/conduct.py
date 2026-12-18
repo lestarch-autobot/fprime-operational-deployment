@@ -203,6 +203,10 @@ def load_plan(context: ops.Context) -> None:
             time.sleep(2)
 
 
+# File in the run directory by which soak/stop.sh says that the stop to come is on purpose
+STOP_REQUEST = "stop-requested"
+
+
 def sleep_until(when: dt.datetime, stop: list) -> None:
     while not stop:
         remaining = (when - utc_now()).total_seconds()
@@ -223,6 +227,7 @@ def run(context_path: Path, tests: Path, config: Path | None, once: bool = False
     # No pass from before the conductor first started is its to run or to miss
     born = ops.load_json(context.run_dir / "conductor.json", None) or {"first_start": utc_now().isoformat()}
     born.pop("stopped", None)
+    (context.run_dir / STOP_REQUEST).unlink(missing_ok=True)
     born["plan"] = str(context.plan)  # the report compares it with the record
     ops.store_json(context.run_dir / "conductor.json", born)
     first_start = dt.datetime.fromisoformat(born["first_start"])
@@ -264,7 +269,9 @@ def run(context_path: Path, tests: Path, config: Path | None, once: bool = False
     except Stop:
         pass
     finally:
-        if stop:  # stopped on purpose: the report says so, and does not take the silence for a failure
+        # Stopped on purpose (soak/stop.sh leaves the request): the report says so, and does not take the
+        # silence for a failure. A bare signal, such as the end of a login session, is not a purpose.
+        if stop and (context.run_dir / STOP_REQUEST).exists():
             ops.store_json(context.run_dir / "conductor.json", {**born, "stopped": utc_now().isoformat()})
         report.write(context.run_dir, plan=context.plan)
         if yamcs is not None:

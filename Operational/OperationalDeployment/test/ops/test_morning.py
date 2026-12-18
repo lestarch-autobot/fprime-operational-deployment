@@ -123,6 +123,10 @@ def test_the_tables_are_patched(context, flight, observed):
                 flight.run_sequence("wasmSeq1", f"{context.sequence_dir}{name}.wasm", SEQUENCE_TIMEOUT_S)
             except NoEnd as error:
                 flight.api.log(f"{error} (run {attempt} of {retry.TRIES})")
+                # Still running, not ended unheard: the next RUN would be refused as busy
+                assert retry.until(lambda: flight.busy("wasmSeq1") is False, SEQUENCE_TIMEOUT_S, 0.0), (
+                    f"{name}: wasmSeq1 is not idle {2 * SEQUENCE_TIMEOUT_S} s after the sequence was run"
+                )
                 continue
             if flight.seen(saved, start, flight.wait_s) is not None:
                 break

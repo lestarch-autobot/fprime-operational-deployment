@@ -7,8 +7,6 @@ on:
 permissions:
   contents: read
 
-concurrency: operational-soak
-
 jobs:
   summary:
     runs-on: [self-hosted, soak-test]

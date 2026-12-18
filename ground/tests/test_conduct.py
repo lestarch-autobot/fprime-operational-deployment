@@ -131,6 +131,8 @@ def test_a_restart_alone_fails_the_report_and_a_stopped_test_does_not(tmp_path):
     assert report.build(tmp_path, NOW)["failures"] == ["a: the flight software restarted (start count 3 to 4)"]
     other = tmp_path / "other"
     ops.append_record(other, record("s", "stopped", "2026-12-18T10:11:00+00:00"))
+    assert report.build(other, NOW)["failures"] == ["no pass has been judged"]
+    ops.append_record(other, record("t", "pass", "2026-12-18T11:11:00+00:00"))
     assert report.build(other, NOW)["verdict"] == "pass"
 
 
@@ -146,7 +148,8 @@ def test_a_pass_that_ended_without_a_record_fails_the_report(tmp_path):
     ops.store_json(tmp_path / "conductor.json", {"first_start": "2026-12-18T09:00:00+00:00"})
     assert report.build(tmp_path, NOW, plan=plan)["failures"] == ["gone: ended without a record"]
     ops.append_record(tmp_path, record("gone", "stopped", "2026-12-18T10:10:00+00:00"))
-    assert report.build(tmp_path, NOW, plan=plan)["failures"] == ["gone: ended without a record"]
+    assert report.build(tmp_path, NOW, plan=plan)["failures"] == [
+        "gone: ended without a record", "no pass has been judged"]
     ops.append_record(tmp_path, record("gone", "pass", "2026-12-18T10:31:00+00:00"))
     assert report.build(tmp_path, NOW, plan=plan)["verdict"] == "pass"
     # The plan the conductor named is the default, and one that cannot be read is a failure, not a pass
@@ -234,6 +237,7 @@ def conducted(tmp_path, monkeypatch, verdicts):
 
     monkeypatch.setattr(conduct, "run_test", run_test)
     assert conduct.run(tmp_path / "context.json", tmp_path, None, once=True) == 0
+    assert "stopped" not in ops.load_json(loaded.run_dir / "conductor.json", {})
     return ran, [(item["pass"], item["verdict"]) for item in ops.read_records(loaded.run_dir)]
 
 

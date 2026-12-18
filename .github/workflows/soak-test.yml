@@ -12,8 +12,6 @@ on:
 permissions:
   contents: read
 
-concurrency: operational-soak
-
 env:
   # The checkout the conductor runs from: soak-setup.yml checks out into this same workspace
   SOAK: Operational/OperationalDeployment/soak

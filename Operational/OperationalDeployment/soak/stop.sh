@@ -6,6 +6,9 @@
 set -uo pipefail
 flight="${1:-pi}"
 remote="${2:-operational-soak}"
+cd "$(dirname "$0")/.."
+# Says that this stop is on purpose: the report then states it and does not fail for the silence after it
+[ ! -d soak/run ] || touch soak/run/stop-requested
 systemctl --user stop operational-soak || true
 # Only the process setup.sh recorded, and only while it still is the flight software
 ssh -n "${flight}" "cd ${remote} 2>/dev/null || exit 0; pid=\$(cat fsw.pid 2>/dev/null) || exit 0; \

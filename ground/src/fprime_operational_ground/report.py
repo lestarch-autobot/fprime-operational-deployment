@@ -77,6 +77,8 @@ def build(
             failures.append(f"nothing on record for {age / 3600:.1f} h: conductor silent")
     if plan is not None:
         failures += unrecorded(run_dir, Path(plan), records, now)
+    if records and all(record["verdict"] in ("stopped", "waiting") for record in records):
+        failures.append("no pass has been judged")
     days = sorted({record["start"][:10] for record in records})
     return {
         "generated": now.isoformat(),

@@ -83,8 +83,10 @@ running is recorded as `missed`, from the first start of the conductor on (`cond
 
 The report fails on a pass that failed or was missed, on a restart of the flight software, on a pass of the
 plan that ended without a record, and, with `--stale-hours`, on a conductor that has put nothing on record
-for that long. A conductor stopped on purpose (`soak/stop.sh`, SIGINT, SIGTERM) is stated at the top of the
-report and its silence is not a failure; `stopped` and `waiting` records are counted as not judged.
+for that long. A conductor stopped on purpose (`soak/stop.sh`) is stated at the top of the
+report and its silence is not a failure; one ended by a bare signal is silent, and fails. A pass whose test
+was stopped and not run again before the pass ended is `missed`, a failure. A run in which no pass was judged
+fails; `stopped` and `waiting` records are counted as not judged.
 
 ## Context file
 
