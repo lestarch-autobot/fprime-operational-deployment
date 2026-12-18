@@ -44,6 +44,23 @@ def test_the_plan_is_kept_days_ahead_and_planned_days_do_not_change(tmp_path):
     assert kept and all(again[name] == item for name, item in kept.items())
 
 
+def test_a_pass_added_by_hand_stays_until_its_day_leaves_the_plan(tmp_path):
+    loaded = context(tmp_path, days=3, seed=7, timezone="America/Los_Angeles")
+    conduct.keep_planned(loaded, NOW)
+    document = json.loads(loaded.plan.read_text())
+    document["passes"].append({"name": "2026-12-18-morning-extra", "kind": "morning", "loop": "closed",
+                               "start": "2026-12-18T15:40:00-08:00", "end": "2026-12-18T15:52:00-08:00"})
+    loaded.plan.write_text(json.dumps(document))
+    opsplan.extend_plan(loaded.plan, dt.date(2026, 12, 18), 3, 7, "America/Los_Angeles")
+    names = [item["name"] for item in opsplan.load_passes(loaded.plan)[0]]
+    assert "2026-12-18-morning-extra" in names and len(names) == len(set(names))
+    opsplan.extend_plan(loaded.plan, dt.date(2026, 12, 19), 3, 7, "America/Los_Angeles")  # the day before stays
+    assert "2026-12-18-morning-extra" in [item["name"] for item in opsplan.load_passes(loaded.plan)[0]]
+    opsplan.extend_plan(loaded.plan, dt.date(2026, 12, 20), 3, 7, "America/Los_Angeles")
+    names = [item["name"] for item in opsplan.load_passes(loaded.plan)[0]]
+    assert "2026-12-18-morning-extra" not in names and not [name for name in names if name < "2026-12-19"]
+
+
 def test_a_plan_written_by_hand_is_left_alone(tmp_path):
     loaded = context(tmp_path, generate=False)
     conduct.keep_planned(loaded, NOW)

@@ -306,17 +306,34 @@ def sources_by_table(
     return {table: sequence_source(writes, title, gone, table) for table in TABLES if table in changed}
 
 
+def _start(item: dict) -> dt.datetime:
+    return dt.datetime.fromisoformat(str(item["start"]))
+
+
+def added_passes(before: dict, plan: dict) -> list[dict]:
+    """Passes of the plan `before` that the generator did not give, from the first day of `plan` on."""
+    generated = {item["name"] for item in plan["passes"]}
+    first = min((_start(item) for item in plan["passes"]), default=None)
+    return [
+        item
+        for item in before.get("passes") or []
+        if item["name"] not in generated and first is not None and _start(item).date() >= first.date()
+    ]
+
+
 def extend_plan(path: Path, first_day: dt.date, days: int, seed: int, timezone: str) -> dict:
     """Write the pass plan of `days` days from `first_day` with the generator of fprime-link-emulator.
 
     A plan already at `path` gives its seed, time zone and rules, so a day planned before is planned the same
     again: the passes of a day follow from the day and the seed alone. The day before `first_day` stays in
     the plan: a pass of it that is still to come, or that went by with the conductor down, is not lost.
+    A pass added to the plan by hand stays from the day before `first_day` on; it may not overlap a
+    generated pass (the emulator refuses such a plan).
     """
     from fprime_link_emulator import passplan
     from fprime_link_emulator.errors import ConfigError
 
-    rules = None
+    rules = before = None
     path = Path(path)
     try:
         if path.exists():
@@ -327,6 +344,9 @@ def extend_plan(path: Path, first_day: dt.date, days: int, seed: int, timezone: 
             if before.get("rules") is not None:
                 rules = passplan.Rules.from_dict(before["rules"])
         plan = passplan.generate(first_day - dt.timedelta(days=1), days + 1, seed, timezone, rules)
+        if before is not None:
+            # A pass the operator added by hand (a name the generator does not give) stays, like the days
+            plan["passes"] = sorted([*plan["passes"], *added_passes(before, plan)], key=_start)
     except ConfigError as error:
         raise PlanError(f"{path}: {error}") from None
     temporary = Path(str(path) + ".tmp")
