@@ -79,6 +79,14 @@ def recorded(path: Path, table: dict[int, tuple[str, str]]) -> list[Seen]:
     return seen
 
 
+def check_allowed(allowed: dict[str, str], table: dict[int, tuple[str, str]]) -> None:
+    """Every allowed name is a WARNING_HI event of the dictionary: a misspelt name allows nothing, silently."""
+    warnings = {name for name, severity in table.values() if severity == "WARNING_HI"}
+    wrong = sorted(set(allowed) - warnings)
+    if wrong:
+        raise ScanError(f"allowed warnings that are not WARNING_HI events of the dictionary: {wrong}")
+
+
 def failures(seen: list[Seen], allowed: dict[str, str]) -> list[Seen]:
     """The events that fail a pass: FATAL always, WARNING_HI unless allowed."""
     return [

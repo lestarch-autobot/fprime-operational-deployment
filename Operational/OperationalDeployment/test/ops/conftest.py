@@ -45,8 +45,10 @@ def observed(context, planned):
 
 
 @pytest.fixture(scope="session")
-def allowed(context):
-    return scan.load_allowed(context.known_warnings)
+def allowed(context, severities):
+    entries = scan.load_allowed(context.known_warnings)
+    scan.check_allowed(entries, severities)
+    return entries
 
 
 @pytest.fixture(scope="session")

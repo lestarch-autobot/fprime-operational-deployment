@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -81,20 +82,31 @@ def pytest_command(context_path: Path, context: ops.Context, tests: Path, item: 
     ]
 
 
-def run_test(context_path: Path, context: ops.Context, tests: Path, item: dict) -> dict:
-    """Run the test of one pass and return its record."""
+def run_test(context_path: Path, context: ops.Context, tests: Path, item: dict, stop: list) -> dict:
+    """Run the test of one pass and return its record. A stop of the conductor ends the test: its record
+    says `stopped`, which is not a failure of the flight software."""
     context.results.mkdir(parents=True, exist_ok=True)
     started = utc_now()
+    observed = context.results / f"{item['name']}.json"
+    observed.unlink(missing_ok=True)  # of an earlier attempt at this pass
+    stopped = False
     with (context.results / f"{item['name']}.log").open("w", encoding="utf-8") as log:
-        # Its own session: a SIGINT to the conductor lets the test in progress end
-        code = subprocess.run(
+        with subprocess.Popen(
             pytest_command(context_path, context, tests, item),
             cwd=tests,
             stdout=log,
             stderr=subprocess.STDOUT,
             start_new_session=True,
-            check=False,
-        ).returncode
+        ) as process:
+            while process.poll() is None:
+                if stop and not stopped:
+                    stopped = True
+                    os.killpg(process.pid, signal.SIGINT)
+                try:
+                    process.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    pass
+            code = process.returncode
     return {
         "pass": item["name"],
         "kind": item["kind"],
@@ -103,9 +115,9 @@ def run_test(context_path: Path, context: ops.Context, tests: Path, item: dict) 
         "loop": item["loop"],
         "ran": started.isoformat(),
         "finished": utc_now().isoformat(),
-        "verdict": "pass" if code == 0 else "fail",
+        "verdict": "stopped" if stopped else "pass" if code == 0 else "fail",
         "exit_code": code,
-        "observed": ops.load_json(context.results / f"{item['name']}.json", None),
+        "observed": ops.load_json(observed, None),
     }
 
 
@@ -125,8 +137,22 @@ def missed(item: dict, now: dt.datetime) -> dict:
 
 
 def start_yamcs(config: Path, context: ops.Context) -> subprocess.Popen:
-    """Start fprime-yamcs from its configuration file alone, and wait for YAMCS to answer."""
+    """Start fprime-yamcs from its configuration file alone, and wait for YAMCS to answer.
+
+    A YAMCS that already answers at the address is someone else's: it is not used, and nothing is started."""
     context.run_dir.mkdir(parents=True, exist_ok=True)
+    address = f"http://{context.yamcs}/api/instances/{context.instance}"
+    try:
+        with urllib.request.urlopen(f"http://{context.yamcs}/api", timeout=5):
+            pass
+    except urllib.error.HTTPError:
+        answers = True
+    except OSError:
+        answers = False
+    else:
+        answers = True
+    if answers:
+        raise ops.ContextError(f"a YAMCS already answers at {context.yamcs}; it is not this conductor's")
     log = (context.run_dir / "fprime-yamcs.log").open("a", encoding="utf-8")
     process = subprocess.Popen(  # pylint: disable=consider-using-with
         ["fprime-yamcs", "-c", str(config)],
@@ -140,10 +166,14 @@ def start_yamcs(config: Path, context: ops.Context) -> subprocess.Popen:
         if process.poll() is not None:
             raise ops.ContextError(f"fprime-yamcs ended with {process.returncode}; see {log.name}")
         try:
-            with urllib.request.urlopen(f"http://{context.yamcs}/api/instances/{context.instance}", timeout=5):
-                return process
+            with urllib.request.urlopen(address, timeout=5):
+                pass
         except OSError:
             time.sleep(2)
+            continue
+        time.sleep(2)
+        if process.poll() is None:  # the one that answers is the one started here
+            return process
     stop_yamcs(process)
     raise ops.ContextError(f"YAMCS did not answer at {context.yamcs} in {YAMCS_START_S} s")
 
@@ -190,6 +220,12 @@ def run(context_path: Path, tests: Path, config: Path | None, once: bool = False
     stop: list = []
     for number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(number, lambda *_: stop.append(True))
+    # No pass from before the conductor first started is its to run or to miss
+    born = ops.load_json(context.run_dir / "conductor.json", None)
+    if born is None:
+        born = {"first_start": utc_now().isoformat()}
+        ops.store_json(context.run_dir / "conductor.json", born)
+    first_start = dt.datetime.fromisoformat(born["first_start"])
     keep_planned(context, utc_now())
     yamcs = start_yamcs(Path(config).resolve(), context) if config is not None else None
     try:
@@ -200,9 +236,11 @@ def run(context_path: Path, tests: Path, config: Path | None, once: bool = False
             passes, _ = opsplan.load_passes(context.plan)
             done = {record["pass"] for record in ops.read_records(context.run_dir)}
             for item in passes:  # a pass that ended while the conductor was down or busy is on record as missed
-                if item["name"] not in done and item["end"] <= now and item["start"] >= now - dt.timedelta(days=1):
+                if item["name"] in done or item["end"] > now:
+                    continue
+                if item["end"] > first_start:
                     ops.append_record(context.run_dir, missed(item, now))
-                    done.add(item["name"])
+                done.add(item["name"])
             item = ops.next_pass(passes, done, now)
             if item is None:
                 if once or not context.generate:
@@ -211,14 +249,14 @@ def run(context_path: Path, tests: Path, config: Path | None, once: bool = False
                 continue
             print(f"{now:%Y-%m-%dT%H:%M:%SZ} next: {item['name']} at {item['start'].isoformat()}", flush=True)
             sleep_until(item["start"] - dt.timedelta(seconds=lead_s(context, item)), stop)
-            record = run_test(context_path, context, tests, item)
+            record = run_test(context_path, context, tests, item, stop)
             ops.append_record(context.run_dir, record)
             print(f"{utc_now():%Y-%m-%dT%H:%M:%SZ} {item['name']}: {record['verdict']}", flush=True)
-            report.write(context.run_dir)
+            report.write(context.run_dir, plan=context.plan)
     except Stop:
         pass
     finally:
-        report.write(context.run_dir)
+        report.write(context.run_dir, plan=context.plan)
         if yamcs is not None:
             stop_yamcs(yamcs)
     return 0

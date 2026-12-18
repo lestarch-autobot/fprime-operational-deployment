@@ -202,7 +202,7 @@ def _soak_report(args) -> int:
         print(f"soak-report: {error}", file=sys.stderr)
         return 2
     stale = None if args.stale_hours is None else args.stale_hours * 3600
-    summary = report.write(context.run_dir, stale)
+    summary = report.write(context.run_dir, stale, context.plan)
     print((context.run_dir / "summary.md").read_text(encoding="utf-8"))
     return 0 if summary["verdict"] == "pass" else 1
 

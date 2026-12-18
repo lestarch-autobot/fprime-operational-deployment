@@ -6,8 +6,11 @@ that fails stops the test, so nothing later runs on a wrong footing. See README.
 
 import datetime as dt
 
+from pathlib import Path
+
 from conftest import note_boot_count, realtime, wait_until
-from fprime_operational_ground import ops, opsplan, scan
+from fprime_operational_ground import ops, opsplan, retry, scan
+from fprime_operational_ground.flight import NoEnd
 
 # Seconds a sequence of some tens of commands may take, each answered within the flight software
 SEQUENCE_TIMEOUT_S = 120
@@ -17,6 +20,13 @@ CFDP_CHANNELS = (0, 1)
 
 built = {}
 plan = {}
+
+
+def pending(context) -> Path:
+    """The copy of the tables as the morning sequences in progress leave them. It is stored before they run
+    and planned from when they did not finish: the same rows get the same indexes again, so a morning that
+    ran on board without the ground hearing of it is written over, not written twice."""
+    return Path(str(context.tables) + ".pending")
 
 
 def test_the_coming_days_are_planned(context, planned, observed):
@@ -36,7 +46,7 @@ def test_the_morning_sequences_are_built(context, planned, observed):
     """One sequence per table, from the copy of the tables on the ground, each ending with SAVE_TABLE"""
     _, writes, state, gone = opsplan.plan_morning(
         context.plan,
-        context.tables,
+        pending(context) if pending(context).exists() else context.tables,
         plan["today"],
         context.days,
         context.collect_times(),
@@ -73,9 +83,11 @@ def test_the_link_is_open(context, planned, flight, observed):
 
 
 def test_the_start_count_is_read(flight, state, observed):
-    """A restart since the last pass is recorded; the morning pass goes on, the tables are patched again"""
+    """A restart since the last pass is recorded; the morning pass goes on, the tables are patched again,
+    and the last test fails on it"""
     before, count = note_boot_count(flight, state, observed, 60)
     observed["restarted"] = before is not None and count != before
+    plan["restart"] = (before, count) if observed["restarted"] else None
 
 
 def test_the_pass_sequences_are_staged(context, flight, state, observed):
@@ -93,17 +105,35 @@ def test_the_pass_sequences_are_staged(context, flight, state, observed):
 
 
 def test_the_tables_are_patched(context, flight, observed):
-    """Each morning sequence is sent, run by command and saves its table; then the ground keeps its copy"""
+    """Each morning sequence is sent, run by command and saves its table; then the ground keeps its copy.
+
+    A morning sequence only sets rows to given values and saves: running it again is safe. So when the end
+    of the sequence or TableSaved is not heard (one event each, on a link that loses data), it is run again,
+    up to 5 times, before the test fails."""
+    opsplan.store_state(pending(context), plan["state"])
+    runs = {}
     for table, name in ops.MORNING.items():
         if name not in plan["sequences"]:
             continue
         flight.uplink(built[f"{name}.wasm"].read_bytes(), f"{name}.wasm")
-        start = flight.mark()
-        flight.run_sequence("wasmSeq1", f"{context.sequence_dir}{name}.wasm", SEQUENCE_TIMEOUT_S)
         saved = f"Operational.{opsplan.TABLES[table]['scheduler']}.TableSaved"
-        assert flight.seen(saved, start, flight.wait_s) is not None, f"{name}: no {saved}"
+        for attempt in range(1, retry.TRIES + 1):
+            start = flight.mark()
+            try:
+                flight.run_sequence("wasmSeq1", f"{context.sequence_dir}{name}.wasm", SEQUENCE_TIMEOUT_S)
+            except NoEnd as error:
+                flight.api.log(f"{error} (run {attempt} of {retry.TRIES})")
+                continue
+            if flight.seen(saved, start, flight.wait_s) is not None:
+                break
+            flight.api.log(f"{name}: no {saved} (run {attempt} of {retry.TRIES})")
+        else:
+            raise retry.RetriesExhausted(f"{name}: no end of the sequence with {saved} in {retry.TRIES} runs")
+        runs[name] = attempt
     opsplan.store_state(context.tables, plan["state"])
+    pending(context).unlink()
     observed["tables_patched"] = plan["sequences"]
+    observed["sequence_runs"] = runs
 
 
 def test_no_fatal_or_unknown_warning(flight, allowed, observed):
@@ -112,3 +142,8 @@ def test_no_fatal_or_unknown_warning(flight, allowed, observed):
     observed["events"] = scan.summary(seen)
     failing = scan.failures(seen, allowed)
     assert not failing, f"{len(failing)} failing events, first: {failing[0]}"
+
+
+def test_no_restart_since_the_last_pass():
+    """Last, so that the tables are patched first: a restart is a failure of the run"""
+    assert plan["restart"] is None, "BootCount went from {} to {} since the last pass".format(*plan["restart"])

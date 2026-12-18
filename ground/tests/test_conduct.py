@@ -31,7 +31,8 @@ def test_the_plan_is_kept_days_ahead_and_planned_days_do_not_change(tmp_path):
     conduct.keep_planned(loaded, NOW)
     first, zone = opsplan.load_passes(loaded.plan)
     days = sorted({item["start"].astimezone(zone).date() for item in first})
-    assert days == [dt.date(2026, 12, 18), dt.date(2026, 12, 19), dt.date(2026, 12, 20)]
+    # The day before stays in the plan: a pass of it may still be to come, or to be put on record as missed
+    assert days == [dt.date(2026, 12, 17), dt.date(2026, 12, 18), dt.date(2026, 12, 19), dt.date(2026, 12, 20)]
     before = loaded.plan.read_text()
     conduct.keep_planned(loaded, NOW + dt.timedelta(hours=3))  # still three days ahead: nothing to do
     assert loaded.plan.read_text() == before
@@ -97,7 +98,8 @@ def test_the_report_fails_on_a_failed_or_missed_pass(tmp_path):
                                        boot_count_before=3, events={"WARNING_HI X (recorded)": 1}))
     ops.append_record(tmp_path, conduct.missed(passes()[0], NOW))
     summary = report.build(tmp_path, NOW)
-    assert summary["verdict"] == "fail" and summary["failures"] == ["b: fail", "m: missed"]
+    assert summary["verdict"] == "fail" and summary["failures"] == [
+        "b: the flight software restarted (start count 3 to 4)", "b: fail", "m: missed"]
     assert (summary["passes"], summary["passed"], summary["failed"], summary["missed"]) == (3, 1, 1, 1)
     assert summary["restarts"] == 1 and summary["events"] == {"WARNING_HI X (recorded)": 3}
     written = report.write(tmp_path)
@@ -105,7 +107,9 @@ def test_the_report_fails_on_a_failed_or_missed_pass(tmp_path):
 
 
 def test_the_report_fails_when_the_conductor_is_silent(tmp_path):
-    assert report.build(tmp_path, NOW, stale_after_s=3600)["failures"] == ["no pass on record"]
+    assert report.build(tmp_path, NOW, stale_after_s=3600)["failures"] == ["no conductor and no pass on record"]
+    ops.store_json(tmp_path / "conductor.json", {"first_start": "2026-12-18T11:30:00+00:00"})
+    assert report.build(tmp_path, NOW, stale_after_s=3600)["verdict"] == "pass"  # started, first pass to come
     ops.append_record(tmp_path, record("a", "pass", "2026-12-18T02:00:00+00:00"))
     assert report.build(tmp_path, NOW)["verdict"] == "pass"
     assert "conductor silent" in report.build(tmp_path, NOW, stale_after_s=8 * 3600)["failures"][0]
@@ -120,3 +124,75 @@ def test_morning_sources_are_one_per_table_each_saved():
     assert "seqScheduler.SAVE_TABLE" in sources["pass"] and "collectScheduler" not in sources["pass"]
     assert "collectScheduler.SAVE_TABLE" in sources["collect"] and "seqScheduler" not in sources["collect"]
     assert list(opsplan.sources_by_table(writes[:1], "day")) == ["pass"]
+
+
+def test_a_restart_alone_fails_the_report_and_a_stopped_test_does_not(tmp_path):
+    ops.append_record(tmp_path, record("a", "pass", "2026-12-18T10:11:00+00:00", boot_count=4, boot_count_before=3))
+    assert report.build(tmp_path, NOW)["failures"] == ["a: the flight software restarted (start count 3 to 4)"]
+    other = tmp_path / "other"
+    ops.append_record(other, record("s", "stopped", "2026-12-18T10:11:00+00:00"))
+    assert report.build(other, NOW)["verdict"] == "pass"
+
+
+def test_a_pass_that_ended_without_a_record_fails_the_report(tmp_path):
+    plan = tmp_path / "pass-plan.json"
+    plan.write_text(json.dumps({"pass_plan": 1, "timezone": "UTC", "passes": [
+        {"name": "before", "kind": "short", "start": "2026-12-18T08:00:00+00:00", "end": "2026-12-18T08:30:00+00:00"},
+        {"name": "gone", "kind": "short", "start": "2026-12-18T10:00:00+00:00", "end": "2026-12-18T10:30:00+00:00"},
+        {"name": "now", "kind": "short", "start": "2026-12-18T11:30:00+00:00", "end": "2026-12-18T11:55:00+00:00"},
+        {"name": "later", "kind": "evening", "start": "2026-12-18T20:00:00+00:00", "end": "2026-12-18T21:00:00+00:00"},
+    ]}))
+    assert report.build(tmp_path, NOW, plan=plan)["verdict"] == "pass"  # no conductor yet: nothing was its to run
+    ops.store_json(tmp_path / "conductor.json", {"first_start": "2026-12-18T09:00:00+00:00"})
+    assert report.build(tmp_path, NOW, plan=plan)["failures"] == ["gone: ended without a record"]
+    ops.append_record(tmp_path, record("gone", "pass", "2026-12-18T10:31:00+00:00"))
+    assert report.build(tmp_path, NOW, plan=plan)["verdict"] == "pass"
+
+
+def test_a_record_line_cut_short_is_dropped_and_the_next_record_starts_a_line(tmp_path):
+    ops.append_record(tmp_path, record("a", "pass", "2026-12-18T10:11:00+00:00"))
+    with (tmp_path / "passes.jsonl").open("a") as stream:
+        stream.write('{"pass": "b", "verd')
+    assert [item["pass"] for item in ops.read_records(tmp_path)] == ["a"]
+    ops.append_record(tmp_path, record("c", "pass", "2026-12-18T12:11:00+00:00"))
+    with pytest.raises(ValueError):  # damage that is not at the end is not passed over
+        ops.read_records(tmp_path)
+
+
+def test_the_conductor_records_missed_passes_only_from_its_first_start(tmp_path, monkeypatch):
+    loaded = context(tmp_path, generate=False)
+    loaded.plan.write_text(json.dumps({"pass_plan": 1, "timezone": "UTC", "passes": [
+        {"name": "old", "kind": "short", "start": "2026-12-18T08:00:00+00:00", "end": "2026-12-18T08:30:00+00:00",
+         "loop": "open"},
+        {"name": "down", "kind": "short", "start": "2026-12-18T10:00:00+00:00", "end": "2026-12-18T10:30:00+00:00",
+         "loop": "open"},
+        {"name": "next", "kind": "evening", "start": "2026-12-18T12:00:10+00:00", "end": "2026-12-18T12:30:00+00:00",
+         "loop": "open"},
+    ]}))
+    ops.store_json(loaded.run_dir / "conductor.json", {"first_start": "2026-12-18T09:00:00+00:00"})
+    clock = [NOW]
+    monkeypatch.setattr(conduct, "utc_now", lambda: clock[0])
+    monkeypatch.setattr(conduct, "load_plan", lambda context: None)
+    monkeypatch.setattr(conduct.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + dt.timedelta(seconds=s)))
+    ran = []
+
+    def run_test(path, context, tests, item, stop):
+        ran.append(item["name"])
+        clock[0] = item["end"] + dt.timedelta(seconds=60)
+        return {**conduct.missed(item, clock[0]), "verdict": "pass", "ran": clock[0].isoformat()}
+
+    monkeypatch.setattr(conduct, "run_test", run_test)
+    assert conduct.run(tmp_path / "context.json", tmp_path, None, once=True) == 0
+    assert ran == ["next"]
+    assert [(item["pass"], item["verdict"]) for item in ops.read_records(loaded.run_dir)] == [
+        ("down", "missed"), ("next", "pass")]
+
+
+def test_an_allowed_warning_must_be_a_warning_hi_of_the_dictionary():
+    from fprime_operational_ground import scan
+
+    table = {1: ("A.b.Warn", "WARNING_HI"), 2: ("A.b.Fatal", "FATAL")}
+    scan.check_allowed({"A.b.Warn": "https://x/1"}, table)
+    for name in ("A.b.Fatal", "A.b.Wran"):
+        with pytest.raises(scan.ScanError, match=name):
+            scan.check_allowed({name: "https://x/1"}, table)

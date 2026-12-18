@@ -19,8 +19,10 @@ def test_lost_answers_are_resent_until_answered():
 
 
 def test_five_tries_then_it_fails():
+    sent = []
     with pytest.raises(retry.RetriesExhausted, match="after 5 tries"):
-        run([False] * 5)
+        retry.attempt("step", lambda: sent.append(1), lambda wait: False, 3.0, log=lambda _: None)
+    assert len(sent) == 5 == retry.TRIES
     assert issubclass(retry.RetriesExhausted, AssertionError)
 
 

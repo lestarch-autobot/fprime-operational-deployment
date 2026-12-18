@@ -1,6 +1,6 @@
 """Resend over a link that loses data: wait the round trip, try again, and stop at a limit.
 
-A command is lost about once in a hundred on the link of moon.yml, and so is its answer. A resend cannot tell
+A command is lost now and then on the link of moon.yml (0.5% of frames, in bursts), and so is its answer. A resend cannot tell
 the two apart, so a command that must not run twice is given `done`: a check of telemetry or events that says
 the first copy arrived, made before every resend.
 """
@@ -24,7 +24,8 @@ class RetriesExhausted(AssertionError):
 
 
 def round_trip_s(link_config: Path | None) -> float:
-    """Seconds to wait for an answer: light time both ways (emulator profile), software delay and margin."""
+    """Seconds to wait for an answer: light time both ways (emulator profile), software delay and margin.
+    Without a profile the link has no light time: software delay and margin only."""
     light = 0.0
     if link_config is not None:
         profile = yaml.safe_load(Path(link_config).read_text(encoding="utf-8")) or {}

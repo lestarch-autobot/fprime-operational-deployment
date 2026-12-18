@@ -4,6 +4,9 @@ name: Soak Summary
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   summary:
     runs-on: [self-hosted, soak-test]

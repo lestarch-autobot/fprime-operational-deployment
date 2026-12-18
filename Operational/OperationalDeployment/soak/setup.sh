@@ -11,7 +11,7 @@
 set -euo pipefail
 artifacts="$(cd "${1:?directory of the flight artifacts}" && pwd)"
 flight="${2:-pi}"
-remote="${3:-opdeploy}"
+remote="${3:-operational-soak}"
 unit=operational-soak
 cd "$(dirname "$0")/.."
 context="${SOAK_CONTEXT:-soak/context.json}"
@@ -23,7 +23,9 @@ done
 if systemctl --user is-active --quiet "${unit}"; then
     echo "setup: ${unit} is running; soak/stop.sh first" >&2; exit 1
 fi
-if ssh -n "${flight}" "pgrep -f './Operational_OperationalDeploymen[t]'" > /dev/null; then
+running="$(ssh -n "${flight}" "pgrep -f 'Operational_OperationalDeploymen[t]' || true")" \
+    || { echo "setup: cannot reach ${flight}" >&2; exit 1; }
+if [ -n "${running}" ]; then
     echo "setup: a flight software is running on ${flight}; stop it first" >&2; exit 1
 fi
 if curl -s -o /dev/null --max-time 5 localhost:8090/api; then
@@ -31,7 +33,7 @@ if curl -s -o /dev/null --max-time 5 localhost:8090/api; then
 fi
 
 dictionary=../../build-artifacts/aarch64-clang-linux/Operational_OperationalDeployment/dict
-mkdir -p "${dictionary}" soak/run
+mkdir -p "${dictionary}"
 cp "${artifacts}/OperationalDeploymentTopologyDictionary.json" "${dictionary}/"
 cp "${artifacts}/OperationalDeploymentTopologyDictionary.json" seq/dictionary/
 
@@ -44,19 +46,29 @@ if [ -d soak/run ] || [ -d yamcs-data ]; then
     [ ! -d yamcs-data ] || mv yamcs-data "${old}/yamcs-data"
 fi
 mkdir -p soak/run
-ssh -n "${flight}" "mkdir -p ${remote} && cd ${remote} && rm -rf DpCat uplink collectSched.tbl bootCount.dat fsw.log fsw.pid && mkdir uplink"
+# The directory on the flight computer is this run's: a new one, or one an earlier setup.sh marked
+ssh -n "${flight}" "if [ -e ${remote} ] && [ ! -e ${remote}/.operational-soak ]; then exit 3; fi; \
+    mkdir -p ${remote} && cd ${remote} && touch .operational-soak \
+    && rm -rf DpCat uplink collectSched.tbl bootCount.dat fsw.log fsw.pid && mkdir uplink" \
+    || { echo "setup: ${flight}:${remote} exists and is not a directory of a soak run; name another" >&2; exit 1; }
 scp -q "${artifacts}/Operational_OperationalDeployment" "${artifacts}/PrmDb.dat" "${artifacts}/seqSched.tbl" \
     "${artifacts}/startup.wasm" "${flight}:${remote}/"
 
 # The conductor starts fprime-yamcs from fprime-gds.yml; the flight software connects to its link emulator
 systemd-run --user --unit "${unit}" --collect --working-directory "$(pwd)" \
-    --setenv PATH="${PATH}" --property KillSignal=SIGINT --property TimeoutStopSec=120 \
+    --setenv PATH="${PATH}" --property KillSignal=SIGINT --property KillMode=mixed --property TimeoutStopSec=120 \
+    --property Restart=on-failure --property RestartSec=30 \
+    --property StandardOutput="append:$(pwd)/soak/run/conduct.log" --property StandardError=inherit \
     fprime-operational-ground conduct "${context}" --config fprime-gds.yml
+# From here a failure stops the conductor again: no half-started run is left
+trap 'systemctl --user stop "${unit}" || true' ERR
+answered=no
 for _ in $(seq 60); do
-    curl -s -o /dev/null --max-time 5 localhost:8090/api/instances/fprime-project && break
-    systemctl --user is-active --quiet "${unit}" || { journalctl --user -u "${unit}" -n 20 --no-pager >&2; exit 1; }
+    curl -s -o /dev/null --max-time 5 localhost:8090/api/instances/fprime-project && { answered=yes; break; }
+    systemctl --user is-active --quiet "${unit}" || { tail -n 20 soak/run/conduct.log >&2; exit 1; }
     sleep 3
 done
+[ "${answered}" = yes ] || { echo "setup: YAMCS did not answer in 180 s" >&2; false; }
 gateway="$(ssh -n "${flight}" 'echo ${SSH_CLIENT%% *}')"
 ssh -n "${flight}" "cd ${remote} && (setsid nohup ./Operational_OperationalDeployment -a ${gateway} -p 50001 >> fsw.log 2>&1 < /dev/null & echo \$! > fsw.pid)"
 echo "setup: conductor ${unit} started; flight software started on ${flight}, connecting to ${gateway}:50001"

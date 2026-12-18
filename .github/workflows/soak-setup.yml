@@ -12,17 +12,30 @@ on:
         description: Script on the runner that activates the Python environment and fprime-wasm
         required: true
 
+permissions:
+  contents: read
+
+concurrency: operational-soak
+
+env:
+  SOAK: Operational/OperationalDeployment/soak
+  ARTIFACTS: ${{ inputs.artifacts }}
+  ENVIRONMENT: ${{ inputs.environment }}
+
 jobs:
   setup:
     runs-on: [self-hosted, soak-test]
     steps:
+      # Before the checkout, with the scripts of the run in progress: the workspace is where it runs
+      - name: Stop a run in progress
+        run: if [ -x "${SOAK}/stop.sh" ]; then "${SOAK}/stop.sh"; fi
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Stop a run in progress
-        run: Operational/OperationalDeployment/soak/stop.sh
+          # The records of the runs (soak/run, soak/old, yamcs-data) are untracked files of this workspace
+          clean: false
       - name: Start the run
         run: |
-          . "${{ inputs.environment }}"
+          . "${ENVIRONMENT}"
           pip install -q -r requirements.txt ./ground
-          Operational/OperationalDeployment/soak/setup.sh "${{ inputs.artifacts }}"
+          "${SOAK}/setup.sh" "${ARTIFACTS}"

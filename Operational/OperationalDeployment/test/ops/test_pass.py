@@ -51,21 +51,25 @@ def listened(context, planned, flight, state, severities, observed):
         if item["name"] == "Operational.eventLoggerDp.ComBuffContainer"
     )
     context.products.mkdir(parents=True, exist_ok=True)
+    result["containers"] = 0
     for item in flight.session.downlinked():
         if item.name in state.fetched:
             continue
         packet = flight.session.fetch(item.name)
         path = context.products / Path(item.name).name.lstrip("._")
         path.write_bytes(packet)
-        state.fetched.append(item.name)
         try:
             product = products.parse(packet)
-        except products.ProductError as error:
+            events = scan.recorded(path, severities) if product.container_id == event_container else None
+        except (products.ProductError, scan.ScanError) as error:
+            # Not marked as fetched: a file that is whole in a later pass is taken then
             result["invalid"].append(f"{path.name}: {error}")
             continue
+        state.fetched.append(item.name)
         result["files"].append(path.name)
-        if product.container_id == event_container:
-            result["recorded"] += scan.recorded(path, severities)
+        if events is not None:
+            result["containers"] += 1
+            result["recorded"] += events
     state.store()
     result["realtime"] = realtime(flight)
     observed.update(
@@ -75,6 +79,7 @@ def listened(context, planned, flight, state, severities, observed):
         transfers=transfers(context),
         events=scan.summary([*result["realtime"], *result["recorded"]]),
         recorded_events=len(result["recorded"]),
+        event_containers=result["containers"],
     )
     return result
 
@@ -103,6 +108,8 @@ def test_no_fatal_or_unknown_warning_in_realtime(listened, allowed):
 
 
 def test_no_fatal_or_unknown_warning_in_the_record(listened, allowed):
-    """The recorded events that came down: they cover the time the link was closed"""
+    """The recorded events that came down: they cover the time the link was closed. A pass without a
+    container of recorded events has scanned nothing, and fails"""
+    assert listened["containers"], "no container of recorded events came down: the closed time was not scanned"
     failing = scan.failures(listened["recorded"], allowed)
     assert not failing, f"{len(failing)} failing recorded events, first: {failing[0]}"

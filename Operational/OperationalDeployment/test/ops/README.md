@@ -8,7 +8,9 @@ A run is conducted by three things, each started by one command:
    (`--data-transport-selection yamcs`). They do the work of a pass.
 3. **Conductor**: `fprime-operational-ground conduct context.json --config fprime-gds.yml`. It starts the
    ground, keeps the pass plan `days` days ahead, runs the test of each pass shortly before its time, and
-   writes the record. It sends nothing to the flight software itself. It runs until SIGINT or SIGTERM.
+   writes the record. It sends nothing to the flight software itself. It runs until SIGINT or SIGTERM,
+   which also ends a test in progress (recorded as `stopped`). It refuses to start when a YAMCS already
+   answers at its address: that one is not its own.
 
 ```
 fprime-operational-ground conduct soak/context.json --config fprime-gds.yml   # until stopped
@@ -21,13 +23,14 @@ Runs `morning_lead_s` before the morning pass. In order, stopping at the first s
 
 | Step | What it does |
 | --- | --- |
-| Plan | Generates the passes of today and the next `days - 1` days with `fprime-link-emulator`'s generator and loads the plan into the emulator. A day planned before is planned the same again (same seed) |
-| Build | Writes one morning sequence per scheduler table from the copy of the tables on the ground: `morning_pass.wasm` (pass rows: start, end, bursts) and `morning_collect.wasm` (collection rows). Rows already on board are not written again; rows no longer planned are disabled. Each ends with `SAVE_TABLE` |
+| Plan | Generates the passes of today and the next `days - 1` days with `fprime-link-emulator`'s generator and loads the plan into the emulator. A day planned before is planned the same again (same seed); yesterday stays in the plan |
+| Build | Writes one morning sequence per scheduler table from the copy of the tables on the ground: `morning_pass.wasm` (pass rows: start, end, bursts) and `morning_collect.wasm` (collection rows). Every row still to come is written again at the index it has; rows no longer planned are disabled. Each ends with `SAVE_TABLE` |
 | Open | Waits for the pass row to open the link. If no telemetry arrives (first day, lost table), opens it from the ground |
-| Start count | Reads `BootCount` and records a restart since the last pass |
+| Start count | Reads `BootCount` and records a restart since the last pass; the test goes on, and its last step fails on it |
 | Stage | Uplinks the sequences the rows run (`pass_open`, `pass_start`, `pass_end`, `burst`, `timelapse`) by CFDP class 2, when new or changed. `pass_start.wasm` opens the link and starts the catalog; `pass_end.wasm` closes it |
-| Patch | Uplinks each morning sequence by CFDP class 2 and runs it by command on `wasmSeq1`; requires `SequenceSucceeded` and `TableSaved`. Only then is the copy of the tables on the ground updated |
+| Patch | Uplinks each morning sequence by CFDP class 2 and runs it by command on `wasmSeq1`; requires `SequenceSucceeded` and `TableSaved`. When either is not heard the sequence is run again, up to 5 times: it only sets rows and saves. Only then is the copy of the tables on the ground updated. The intended copy is kept as `<tables>.pending` meanwhile, and the next morning plans from it if this one did not finish, so the same rows are written over |
 | Scan | Realtime events of the pass: no FATAL, no WARNING_HI outside the allowed list |
+| No restart | Fails when `BootCount` changed since the last pass |
 
 ## The pass test
 
@@ -38,9 +41,9 @@ its catalog by CFDP class 2 and closes the link, all from its scheduler rows.
 | --- | --- |
 | The link opened | No realtime telemetry within 60 s of the scheduled opening |
 | No restart | `BootCount` differs from the pass before |
-| Files arrived correct | No data product came down, or a file that came down fails its header or data hash |
+| Files arrived correct | No data product came down, or a file that came down fails its header or data hash. Such a file is looked at again in the next pass |
 | Realtime events | A FATAL, or a WARNING_HI outside the allowed list |
-| Recorded events | The same, in the event containers that came down: they cover the time the link was closed |
+| Recorded events | The same, in the event containers that came down: they cover the time the link was closed. Also when no event container came down: nothing was scanned |
 
 Class 2 is chosen so that files arrive despite loss; the test does not look for retransmissions.
 
@@ -48,26 +51,37 @@ Class 2 is chosen so that files arrive despite loss; the test does not look for 
 
 Every step that sends is resent when no answer arrives within the round trip: light time both ways (from the
 emulator profile, `link_config`), 2 s for the flight software and 2 s of margin (6.4 s on `moon.yml`). After 5
-tries the step fails with an assertion and the test stops.
+tries the step fails with an assertion and the test stops. After a resend, the answers to the other copies
+are waited for, so that a late one is not taken for the answer to the next command.
 
 A resend cannot tell a lost command from a lost answer. What may run twice is resent as is (`SET_LINK`,
 `SetChannelFlow`, a file uplink). What must not is checked first:
 
 | Step | Before a resend | Why a second copy is harmless anyway |
 | --- | --- | --- |
-| Run a morning sequence | `SequenceStarting` of the sequencer since the first send: if seen, nothing is resent | The sequencer is commanded directly and refuses `RUN` while busy; the sequence itself only sets rows to fixed indexes |
+| Run a morning sequence | `SequenceStarting` of the sequencer since the first send, and `ControllerState` in realtime telemetry: if the event is seen or the sequencer is not idle, nothing is resent | The sequencer is commanded directly and refuses `RUN` while busy; the sequence itself only sets rows to fixed indexes |
+| Uplink a file | A transfer that did not complete in its time is cancelled before the next | The same file to the same name |
+
+Only a sequence that is safe to run again is run from the ground: one that started and ended with its answer
+and its start event both lost is not seen by the check.
 
 ## Allowed warnings
 
 [`known-warnings.yml`](known-warnings.yml) lists the WARNING_HI events that do not fail a pass. Each entry
-names the issue that reports the behaviour; an entry without one is refused. FATAL cannot be allowed.
+names the issue that reports the behaviour; an entry without one is refused, and so is a name that is not a
+WARNING_HI event of the dictionary. FATAL cannot be allowed. An allowed event is allowed in any number, in
+realtime and in the record.
 
 ## The record
 
-In `run_dir` of the context: `passes.jsonl` (one line per pass: verdict `pass`, `fail` or `missed`, and what
+In `run_dir` of the context: `passes.jsonl` (one line per pass: verdict `pass`, `fail`, `missed` or `stopped`, and what
 the test observed), `results/` (per pass: observations, JUnit report, test log), `products/` (the files that
 came down), `summary.json` and `summary.md` (the soak report). A pass that ended while the conductor was not
-running is recorded as `missed`.
+running is recorded as `missed`, from the first start of the conductor on (`conductor.json`).
+
+The report fails on a pass that failed or was missed, on a restart of the flight software, on a pass of the
+plan that ended without a record, and, with `--stale-hours`, on a conductor that has put nothing on record
+for that long.
 
 ## Context file
 
