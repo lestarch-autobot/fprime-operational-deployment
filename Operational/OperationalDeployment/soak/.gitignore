@@ -1,2 +1,4 @@
 # The record of a soak run
 run/
+# Records of earlier runs, kept aside by setup.sh
+old/
