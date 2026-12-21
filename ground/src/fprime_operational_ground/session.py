@@ -126,6 +126,10 @@ class Session:
         objects = self.storage.list_objects(DOWNLINK_BUCKET).objects
         return [item for item in objects if substring in item.name]
 
+    def discard(self, name: str) -> None:
+        """Remove one downlinked object from the bucket, which holds a limited number of objects."""
+        self.storage.remove_object(DOWNLINK_BUCKET, name)
+
     def fetch(self, name: str, timeout: float = 0.0) -> bytes:
         """Download one downlinked object, waiting up to timeout seconds for it to arrive."""
         deadline = time.monotonic() + timeout

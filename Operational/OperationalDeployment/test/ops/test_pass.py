@@ -71,6 +71,8 @@ def listened(context, planned, flight, state, severities, observed):
                 continue
             state.invalid.pop(item.name, None)
             state.fetched.append(item.name)
+            # The copy in the run directory is the record: a full bucket refuses every later file
+            flight.session.discard(item.name)
             result["files"].append(path.name)
             if events is not None:
                 result["containers"] += 1
