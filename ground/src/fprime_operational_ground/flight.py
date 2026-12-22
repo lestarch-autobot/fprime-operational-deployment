@@ -13,6 +13,8 @@ from fprime_gds.common.testing_fw import predicates
 from . import retry
 
 DISPATCHER = "CdhCore.cmdDisp"
+# States of the sequencer in which it accepts RUN: IDLE before its first sequence, READY after any
+IDLE_STATES = ("IDLE", "READY")
 
 
 class CommandFailed(AssertionError):
@@ -77,7 +79,7 @@ class Flight:
     def busy(self, sequencer: str):
         """True when realtime telemetry shows the sequencer running, False when idle, None without a sample."""
         state = self.fresh(f"Operational.{sequencer}.ControllerState", self.wait_s)
-        return None if state is None else str(state) != "IDLE"
+        return None if state is None else str(state) not in IDLE_STATES
 
     def run_sequence(self, sequencer: str, file: str, timeout_s: float) -> None:
         """Run a sequence on one sequencer and wait for it to succeed.
