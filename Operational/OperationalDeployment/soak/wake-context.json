@@ -1,0 +1,18 @@
+{
+  "run_dir": "run",
+  "plan": "run/pass-plan.json",
+  "activities": "run/activities.json",
+  "tables": "run/ops-tables.json",
+  "dictionary": "../../../build-artifacts/aarch64-clang-linux/Operational_OperationalDeployment/dict/OperationalDeploymentTopologyDictionary.json",
+  "seq_dir": "../seq",
+  "known_warnings": "../test/ops/known-warnings.yml",
+  "link_config": "../link/moon.yml",
+  "generate": false,
+  "horizon_h": 12,
+  "timezone": "America/Los_Angeles",
+  "collect_at": [],
+  "bursts": true,
+  "morning_downlink": true,
+  "power_on": ["soak/power.sh", "on"],
+  "power_off": ["soak/power.sh", "off"]
+}

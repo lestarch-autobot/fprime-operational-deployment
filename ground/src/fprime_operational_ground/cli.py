@@ -187,6 +187,24 @@ def _plan_morning(args) -> int:
     return 0
 
 
+def _plan_wake(args) -> int:
+    from . import wakeplan
+
+    try:
+        plan, activities = wakeplan.generate(
+            dt.datetime.fromisoformat(args.epoch), args.days, args.seed, args.timezone, round(args.day_hours * 3600)
+        )
+    except (ValueError, KeyError) as error:
+        print(f"plan-wake: {error}", file=sys.stderr)
+        return 1
+    args.plan.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    args.activities.write_text(json.dumps(activities, indent=2) + "\n", encoding="utf-8")
+    opsplan.load_passes(args.plan)
+    opsplan.load_activities(args.activities)
+    print(f"{len(plan['passes'])} passes -> {args.plan}; {len(activities)} activities -> {args.activities}")
+    return 0
+
+
 def _conduct(args) -> int:
     try:
         return conduct.run(args.context, args.tests, args.config, args.once)
@@ -360,6 +378,21 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--once", action="store_true", help="end when the plan has no pass left")
     run.set_defaults(function=_conduct)
+
+    wake = commands.add_parser(
+        "plan-wake",
+        help="write the plan of a device that is on only around its activities, in short days",
+        description="Each day: a morning pass, a photo activity outside the passes, a pass with a photo activity, "
+        "and an evening pass 4 h after the morning pass. Writes a pass plan and the file of the activities.",
+    )
+    wake.add_argument("--epoch", required=True, help="start of the first day, ISO 8601 with offset")
+    wake.add_argument("--days", type=int, required=True)
+    wake.add_argument("--day-hours", type=float, default=6.0, help="length of a day (default 6)")
+    wake.add_argument("--seed", type=int, default=0)
+    wake.add_argument("--timezone", default="UTC")
+    wake.add_argument("--plan", type=Path, required=True, help="pass plan to write")
+    wake.add_argument("--activities", type=Path, required=True, help="activities file to write")
+    wake.set_defaults(function=_plan_wake)
 
     soak = commands.add_parser(
         "soak-report", help="write and print the soak report of a conducted run; exit 1 when the run fails"

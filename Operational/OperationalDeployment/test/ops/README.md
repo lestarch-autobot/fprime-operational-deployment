@@ -88,6 +88,31 @@ report and its silence is not a failure; one ended by a bare signal is silent, a
 was stopped and not run again before the pass ended is `missed`, a failure. A run in which no pass was judged
 fails; `stopped` and `waiting` records are counted as not judged.
 
+## Wake mode
+
+A device that is on only around its activities. With `power_on` and `power_off` in the context the conductor
+runs the one command `wake_lead_s` (90) before each pass and activity and the other `wake_tail_s` (30) after
+it; `soak/power.sh` starts and stops the flight software on the flight computer. Each switch is a line of
+`power.jsonl` in the run directory.
+
+| Entry | Meaning |
+| --- | --- |
+| `activities` | File of the activities that are not passes: a JSON list of `{name, start, end, sequence}`. Each is a row of the collection table; `sequence` defaults to `photos.wasm` (15 pictures, one a minute). No link is opened for it |
+| `horizon_h` | A morning writes the rows of this many hours, not of `days` calendar days: for days shorter than a calendar day |
+| `morning_downlink` | The morning pass sends the stored data too (`pass_start.wasm`) |
+| `power_on`, `power_off` | The commands of the switch, as lists; both must be safe to repeat |
+
+`fprime-operational-ground plan-wake` writes the pass plan and the activities of days of 6 h: a morning pass,
+a photo activity outside the passes, a pass with a photo activity inside it, an evening pass 4 h after the
+morning pass, then dark. `soak/wake-context.json` is the context of such a run.
+
+What differs from a run that is always on:
+
+- `SeqScheduler` skips, without an event, a row whose time passed while the flight software was off. The lead
+  must cover the start of the flight software, and a row due outside every wake is not written.
+- The start count rises at each wake. The tests require that it rose, and the report counts no restart.
+- State the flight software does not keep across a start is lost at each sleep.
+
 ## Context file
 
 JSON; paths are relative to the file. `run_dir`, `plan`, `tables`, `dictionary`, `seq_dir` and

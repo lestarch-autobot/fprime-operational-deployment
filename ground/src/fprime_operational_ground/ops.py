@@ -21,7 +21,7 @@ from . import opsplan
 from .records import append_record, load_json, read_records, store_json  # noqa: F401
 
 # Sequences the scheduler rows run, staged on board by the morning test (opsplan: START, END, BURST, COLLECT)
-STAGED = ("pass_open.wasm", "pass_start.wasm", "pass_end.wasm", "burst.wasm", "timelapse.wasm")
+STAGED = ("pass_open.wasm", "pass_start.wasm", "pass_end.wasm", "burst.wasm", "timelapse.wasm", "photos.wasm")
 MORNING = {"pass": "morning_pass", "collect": "morning_collect"}
 
 
@@ -55,6 +55,14 @@ class Context:
     burst_delay_s: int = 120
     morning_lead_s: int = 240  # the morning test starts this long before its pass: it plans and builds first
     pass_lead_s: int = 30
+    # A device that is on only around its activities (see README.md, "Wake mode")
+    activities: Path | None = None  # activities that are not passes: JSON list of {name, start, end, sequence}
+    horizon_h: float | None = None  # a morning writes the rows of this many hours, not of `days` calendar days
+    morning_downlink: bool = False  # the morning pass also sends the stored data
+    power_on: tuple[str, ...] | None = None  # command that starts the flight software; safe to repeat
+    power_off: tuple[str, ...] | None = None  # command that stops it; safe to repeat
+    wake_lead_s: int = 90  # on this long before a pass or activity
+    wake_tail_s: int = 30  # off this long after it
 
     @classmethod
     def load(cls, path: Path) -> Context:
@@ -69,9 +77,9 @@ class Context:
             raise ContextError(f"{path}: unknown entries {unknown}")
         values = {}
         for key, value in data.items():
-            if names[key].type.startswith("Path"):
+            if names[key].type.startswith("Path"):  # also "Path | None"
                 value = None if value is None else (path.parent / value).resolve()
-            elif key == "collect_at":
+            elif key in ("collect_at", "power_on", "power_off") and value is not None:
                 value = tuple(value)
             values[key] = value
         try:
@@ -80,7 +88,25 @@ class Context:
             raise ContextError(f"{path}: {error}") from None
         if context.days < 1:
             raise ContextError(f"{path}: days must be at least 1")
+        if (context.power_on is None) != (context.power_off is None):
+            raise ContextError(f"{path}: power_on and power_off are given together")
+        if context.horizon_h is not None and context.horizon_h <= 0:
+            raise ContextError(f"{path}: horizon_h must be above 0")
         return context
+
+    @property
+    def wakes(self) -> bool:
+        """The conductor switches the flight software on and off: a new start count each pass is expected."""
+        return self.power_on is not None
+
+    def awake(self) -> list | None:
+        """The times the flight software is on, or None when it is always on."""
+        if not self.wakes:
+            return None
+        passes, _ = opsplan.load_passes(self.plan)
+        return opsplan.wake_windows(
+            passes, opsplan.load_activities(self.activities), self.wake_lead_s, self.wake_tail_s
+        )
 
     def timing(self) -> opsplan.Timing:
         return opsplan.Timing(

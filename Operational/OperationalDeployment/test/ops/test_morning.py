@@ -54,6 +54,10 @@ def test_the_morning_sequences_are_built(context, planned, observed):
         int(planned["start"].timestamp()) + context.start_delay_s,
         context.bursts,
         context.sequence_dir,
+        opsplan.load_activities(context.activities),
+        None if context.horizon_h is None else int(context.horizon_h * 3600),
+        context.awake(),
+        context.morning_downlink,
     )
     sources = {
         ops.MORNING[table]: source
@@ -82,11 +86,13 @@ def test_the_link_is_open(context, planned, flight, observed):
             flight.command("FileHandlingCfdp.cfdpManager.SetChannelFlow", [channel, "NOT_FROZEN"])
 
 
-def test_the_start_count_is_read(flight, state, observed):
+def test_the_start_count_is_read(context, flight, state, observed):
     """A restart since the last pass is recorded; the morning pass goes on, the tables are patched again,
     and the last test fails on it"""
     before, count = note_boot_count(flight, state, observed, 60)
-    observed["restarted"] = before is not None and count != before
+    observed["wakes"] = context.wakes
+    # A device switched on for the pass has a new start count each time: that is not a restart
+    observed["restarted"] = before is not None and count != before and not context.wakes
     plan["restart"] = (before, count) if observed["restarted"] else None
 
 
