@@ -44,6 +44,7 @@ def listened(context, planned, flight, state, severities, observed):
     )
     if result["opened"]:
         result["boot"] = note_boot_count(flight, state, observed, 60)
+        observed["wakes"] = context.wakes
     wait_until(ops.link_stop(planned) + dt.timedelta(seconds=SETTLE_S))
     event_container = next(
         item["id"]
@@ -95,10 +96,13 @@ def test_the_link_opened(listened):
     assert listened["opened"], "no realtime telemetry after the scheduled opening: the pass did not open"
 
 
-def test_no_restart(listened):
-    """The start count is the one of the pass before"""
+def test_no_restart(context, listened):
+    """The start count is the one of the pass before; a device switched on for the pass has a later one"""
     assert listened["opened"], "the pass did not open"
     before, count = listened["boot"]
+    if context.wakes:
+        assert before is None or count > before, f"BootCount {count} is not above {before}: the device did not sleep"
+        return
     assert before is None or count == before, f"BootCount went from {before} to {count} since the last pass"
 
 

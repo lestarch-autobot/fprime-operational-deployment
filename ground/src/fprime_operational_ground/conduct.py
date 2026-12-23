@@ -4,16 +4,20 @@
 
 The work of a pass is an integration test (test/ops); the conductor only keeps time. It keeps the pass plan
 `days` days ahead, so a morning pass is always planned, and it never commands the flight software itself.
+With `power_on` and `power_off` in the context it also plays the power switch of a device that is on only
+around its passes and activities: it runs the one command shortly before each and the other shortly after.
 Stop it with SIGINT or SIGTERM: it ends after the test in progress and stops the fprime-yamcs it started.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -203,6 +207,48 @@ def load_plan(context: ops.Context) -> None:
             time.sleep(2)
 
 
+POWER_LOG = "power.jsonl"
+POWER_RETRY_S = 20
+
+
+def wanted_on(context: ops.Context, now: dt.datetime) -> bool:
+    return any(start <= now < end for start, end in context.awake())
+
+
+def switch(context: ops.Context, on: bool, now: dt.datetime) -> bool:
+    """Run the power command and record it; True when it succeeded."""
+    command = context.power_on if on else context.power_off
+    try:
+        result = subprocess.run(list(command), capture_output=True, text=True, timeout=60, check=False)
+        code, said = result.returncode, (result.stdout + result.stderr).strip()[-300:]
+    except (OSError, subprocess.TimeoutExpired) as error:
+        code, said = -1, str(error)
+    line = {"time": now.isoformat(), "power": "on" if on else "off", "exit_code": code, "output": said}
+    with (context.run_dir / POWER_LOG).open("a", encoding="utf-8") as log:
+        log.write(json.dumps(line) + "\n")
+    print(f"{now:%Y-%m-%dT%H:%M:%SZ} power {line['power']}: {'done' if code == 0 else f'failed ({said})'}", flush=True)
+    return code == 0
+
+
+def keep_power(context: ops.Context, stop: list) -> None:
+    """Until stopped: the flight software is on inside the wake windows of the plan and off outside them.
+    The plan is read again each time, so a plan that grows is followed. A command that fails is tried again."""
+    state = None  # not known at the start: the first command sets it
+    retry_at = 0.0
+    while not stop:
+        try:
+            on = wanted_on(context, utc_now())
+        except (opsplan.PlanError, OSError) as error:  # a plan half written: read again
+            print(f"power: {error}", flush=True)
+            on = state
+        if on is not None and on != state and time.monotonic() >= retry_at:
+            if switch(context, on, utc_now()):
+                state = on
+            else:
+                retry_at = time.monotonic() + POWER_RETRY_S
+        time.sleep(1.0)
+
+
 # File in the run directory by which soak/stop.sh says that the stop to come is on purpose
 STOP_REQUEST = "stop-requested"
 
@@ -233,6 +279,9 @@ def run(context_path: Path, tests: Path, config: Path | None, once: bool = False
     first_start = dt.datetime.fromisoformat(born["first_start"])
     keep_planned(context, utc_now())
     yamcs = start_yamcs(Path(config).resolve(), context) if config is not None else None
+    if context.wakes:
+        # A daemon: it ends with the conductor, and leaves the flight software as it is
+        threading.Thread(target=keep_power, args=(context, stop), daemon=True).start()
     try:
         load_plan(context)
         while not stop:

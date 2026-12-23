@@ -32,6 +32,8 @@ START_SEQUENCE = {"morning": "pass_open.wasm", "short": "pass_start.wasm", "even
 END_SEQUENCE = "pass_end.wasm"
 COLLECT_SEQUENCE = "timelapse.wasm"
 BURST_SEQUENCE = "burst.wasm"
+# Sequence of an activity outside the passes that names none: a series of photos
+ACTIVITY_SEQUENCE = "photos.wasm"
 
 
 class PlanError(Exception):
@@ -103,6 +105,50 @@ def load_passes(path: Path) -> tuple[list[dict], ZoneInfo]:
     return passes, zone
 
 
+def load_activities(path: Path | None) -> list[dict]:
+    """The activities of a run that are not passes, in order, with `start` and `end` as aware datetimes.
+
+    The file is a JSON list of {name, start, end, sequence}; `sequence` is optional. An activity is run by the
+    collection scheduler at `start` and opens no link. It may lie inside a pass or outside every pass."""
+    if path is None:
+        return []
+    try:
+        document = json.loads(Path(path).read_text(encoding="utf-8"))
+        found = []
+        for item in document:
+            start = dt.datetime.fromisoformat(str(item["start"]))
+            end = dt.datetime.fromisoformat(str(item["end"]))
+            sequence = item.get("sequence", ACTIVITY_SEQUENCE)
+            if start.tzinfo is None or end.tzinfo is None or end <= start:
+                raise PlanError(f"{path}: activity {item.get('name')!r} needs start before end, with UTC offsets")
+            if not isinstance(item["name"], str) or not NAME.fullmatch(item["name"]):
+                raise PlanError(f"{path}: activity name {item['name']!r} is not letters, digits, '.', '_' and '-'")
+            if not isinstance(sequence, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}\.wasm", sequence):
+                raise PlanError(f"{path}: activity {item['name']} has sequence {sequence!r}")
+            found.append({"name": item["name"], "start": start, "end": end, "sequence": sequence})
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise PlanError(f"{path}: {error}") from None
+    if len({item["name"] for item in found}) != len(found):
+        raise PlanError(f"{path}: activity names are not unique")
+    return sorted(found, key=lambda item: item["start"])
+
+
+def wake_windows(passes: list[dict], extra: list[dict], lead_s: int, tail_s: int) -> list[tuple[dt.datetime, dt.datetime]]:
+    """When a device that is on only around its activities is on: from `lead_s` before each pass and activity
+    to `tail_s` after it. Windows that touch are one window."""
+    spans = sorted(
+        (item["start"] - dt.timedelta(seconds=lead_s), item["end"] + dt.timedelta(seconds=tail_s))
+        for item in [*passes, *extra]
+    )
+    windows: list[tuple[dt.datetime, dt.datetime]] = []
+    for start, end in spans:
+        if windows and start <= windows[-1][1]:
+            windows[-1] = (windows[-1][0], max(windows[-1][1], end))
+        else:
+            windows.append((start, end))
+    return windows
+
+
 def activities(
     passes: list[dict],
     zone: ZoneInfo,
@@ -112,12 +158,22 @@ def activities(
     timing: Timing,
     bursts: bool = False,
     sequence_dir: str = "",
+    extra: list[dict] = (),
+    until: dt.datetime | None = None,
+    awake: list[tuple[dt.datetime, dt.datetime]] | None = None,
+    morning_downlink: bool = False,
 ) -> list[Activity]:
     """The rows of `days` days from `day`: a start and an end row per pass, and a row per collection run.
 
     With `bursts`, each day also has a burst of data products while the catalog is sent (in the evening
     pass) and one while the link is closed (midway between the morning pass and the pass after it).
     `sequence_dir` is where the sequences of the rows are on board, such as "uplink/" when the ground stages them.
+
+    `extra` are the activities that are not passes: a row of the collection table each. With `until`, passes
+    and activities that start at or after it get no row: the table is written as far as the next patch can
+    be relied on, not by calendar days. `awake` are the times the flight software is on: a row due outside
+    them is not written, since nothing would run it. With `morning_downlink` the morning pass sends the
+    stored data as every other pass does.
     """
     if sequence_dir and not re.fullmatch(r"[A-Za-z0-9._-]+/", sequence_dir):
         raise PlanError(f"sequence directory {sequence_dir!r}: expected one directory name and a '/'")
@@ -128,13 +184,14 @@ def activities(
     wanted = []
     for item in passes:
         local = item["start"].astimezone(zone).date()
-        if not day <= local < last:
+        if not day <= local < last or (until is not None and item["start"] >= until):
             continue
         start = int(item["start"].timestamp()) + timing.start_delay_s
         end = int(item["end"].timestamp()) - timing.end_lead_s
         if end <= start:
             raise PlanError(f"pass {item['name']} is shorter than the start delay and the end lead")
-        wanted.append(Activity("pass", item["name"] + "-start", start, sequence_dir + START_SEQUENCE[item["kind"]]))
+        opening = START_SEQUENCE["short" if morning_downlink else item["kind"]]
+        wanted.append(Activity("pass", item["name"] + "-start", start, sequence_dir + opening))
         wanted.append(Activity("pass", item["name"] + "-end", end, sequence_dir + END_SEQUENCE))
         if not bursts:
             continue
@@ -156,6 +213,14 @@ def activities(
             wanted.append(
                 Activity("collect", f"{date.isoformat()}-collect-{at:%H%M}", int(due.timestamp()), sequence_dir + COLLECT_SEQUENCE)
             )
+    for item in extra:
+        if day <= item["start"].astimezone(zone).date() < last and (until is None or item["start"] < until):
+            wanted.append(Activity("collect", item["name"], int(item["start"].timestamp()), sequence_dir + item["sequence"]))
+    if awake is not None:
+        spans = [(int(start.timestamp()), int(end.timestamp())) for start, end in awake]
+        wanted = [item for item in wanted if any(start <= item.due < end for start, end in spans)]
+    if sum(item.table == "collect" for item in wanted) > TABLES["collect"]["rows"]:
+        raise PlanError(f"{sum(item.table == 'collect' for item in wanted)} collection rows exceed table collect")
     return sorted(wanted, key=lambda item: (item.table, item.due))
 
 
@@ -345,11 +410,17 @@ def plan_morning(
     now: int | None = None,
     bursts: bool = False,
     sequence_dir: str = "",
+    extra: list[dict] = (),
+    horizon_s: int | None = None,
+    awake: list[tuple[dt.datetime, dt.datetime]] | None = None,
+    morning_downlink: bool = False,
 ) -> tuple[str, list[tuple[int, Activity]], dict, list[tuple[int, Activity]]]:
     """Source of the morning sequence of `day`, its writes, the state after them (not yet stored), and the rows
     it disables.
 
-    `now` is when the sequence will run, by default the start of the morning pass of `day`.
+    `now` is when the sequence will run, by default the start of the morning pass of `day`. With `horizon_s`
+    the rows reach that long after `now` and no further, whatever `days` says: for days shorter than a
+    calendar day. `extra`, `awake` and `morning_downlink` are those of `activities`.
     """
     if days < 1:
         raise PlanError("days must be at least 1")
@@ -360,11 +431,19 @@ def plan_morning(
             raise PlanError(f"{plan}: no morning pass on {day}; give the time the sequence will run")
         now = int(mornings[0]["start"].timestamp())
     state = load_state(state_path)
-    wanted = activities(passes, zone, day, days, collect_at or [], timing, bursts, sequence_dir)
+    until = None
+    if horizon_s is not None:
+        until = dt.datetime.fromtimestamp(now + horizon_s, dt.timezone.utc)
+        days = (until.astimezone(zone).date() - day).days + 1
+    wanted = activities(
+        passes, zone, day, days, collect_at or [], timing, bursts, sequence_dir, extra, until, awake, morning_downlink
+    )
     first, last = (
         int(dt.datetime.combine(date, dt.time(), tzinfo=zone).timestamp())
         for date in (day, day + dt.timedelta(days=days))
     )
+    if horizon_s is not None:
+        last = now + horizon_s
     withdraw(state, wanted, now, first, last)
     writes = assign(state, wanted, now, timing)
     # after the writes: a withdrawn row given to a new activity is written, not disabled

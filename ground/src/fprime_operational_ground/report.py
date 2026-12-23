@@ -67,7 +67,7 @@ def build(
         files += observed.get("files", 0)
         invalid += len(observed.get("invalid", []))
         before, count = observed.get("boot_count_before"), observed.get("boot_count")
-        if before is not None and count is not None and count != before:
+        if before is not None and count is not None and count != before and not observed.get("wakes"):
             restarts += 1
             failures.append(f"{record['pass']}: the flight software restarted (start count {before} to {count})")
         for name, count in (observed.get("events") or {}).items():
