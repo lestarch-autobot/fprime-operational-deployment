@@ -1,7 +1,7 @@
 {
   "run_dir": "run",
-  "plan": "run/pass-plan.json",
-  "activities": "run/activities.json",
+  "plan": "wake-plan.json",
+  "activities": "wake-activities.json",
   "tables": "run/ops-tables.json",
   "dictionary": "../../../build-artifacts/aarch64-clang-linux/Operational_OperationalDeployment/dict/OperationalDeploymentTopologyDictionary.json",
   "seq_dir": "../seq",
