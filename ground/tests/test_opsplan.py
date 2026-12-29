@@ -336,3 +336,15 @@ def test_an_evening_pass_that_ends_before_its_burst_has_none_and_keeps_its_rows(
     assert {"2026-12-16-evening-start", "2026-12-16-evening-end", "2026-12-16-morning-gap-burst"} <= set(names)
     with pytest.raises(opsplan.PlanError, match="burst_delay_s"):
         opsplan.Timing(burst_delay_s=5)
+
+
+def test_a_pass_added_by_hand_stays_when_the_plan_is_extended():
+    generated = {"passes": [{"name": "d1-morning", "start": "2026-12-19T08:00:00-08:00"}]}
+    before = {
+        "passes": [
+            {"name": "d1-morning", "start": "2026-12-19T08:00:00-08:00"},
+            {"name": "extra", "start": "2026-12-19T15:00:00-08:00"},
+            {"name": "old-extra", "start": "2026-12-17T15:00:00-08:00"},
+        ]
+    }
+    assert [item["name"] for item in opsplan.added_passes(before, generated)] == ["extra"]

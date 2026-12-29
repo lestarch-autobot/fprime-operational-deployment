@@ -4,3 +4,6 @@
   issue: https://github.com/lestarch-autobot/fprime-operational-deployment/issues/12
   why: ComQueue cannot be held empty between passes; with the link closed the realtime queues fill and drop
     the oldest. The recorded copies are not affected.
+- event: DataProducts.dpCat.DpFileXmitError
+  issue: https://github.com/lestarch-autobot/fprime-operational-deployment/issues/15
+  why: An open-loop pass whose radio stops early cuts the file in flight; CFDP times out and the catalog reports the file and halts.

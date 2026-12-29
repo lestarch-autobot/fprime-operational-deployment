@@ -88,6 +88,15 @@ report and its silence is not a failure; one ended by a bare signal is silent, a
 was stopped and not run again before the pass ended is `missed`, a failure. A run in which no pass was judged
 fails; `stopped` and `waiting` records are counted as not judged.
 
+## Short-pass mode
+
+A bench mode that turns the pass table over several times a day: a pass about every 10 minutes, 2.5 to
+6 minutes long, about a third cut early by the radio. `soak/short_passes.py <pass-plan.json> <epoch>`
+writes the plan in blocks of 4 h, each opened by a patch pass (kind `morning`) that writes the rows of
+its block, and tells the emulator. It runs beside the conductor, whose context says `"generate": false`
+(`soak/short-context.json`) so that the conductor does not write the daily plan over it. The planner
+refuses a plan with more passes than free rows, hence the blocks.
+
 ## Wake mode
 
 A device that is on only around its activities. With `power_on` and `power_off` in the context the conductor
