@@ -1,0 +1,26 @@
+# Rules of the plan of the soak with light stress (fprime-link-emulator-stressplan; soak/README.md).
+# The plan is drawn block by block from the seed: the same rules give the same plan, so a failure can be
+# run again. A block opens with the planning pass (kind morning: the only pass in which the ground sends),
+# which writes the rows of the block on board; every other pass only listens.
+epoch: 2026-12-30T00:00:00-08:00
+timezone: America/Los_Angeles
+seed: 20261230
+block_s: 14400
+# Rows of the 64-row pass table a block may use: a morning costs 3 (start, end, gap burst) and 2 are kept
+# for the morning of the block after it; a short pass costs 2, an evening pass 3 (it has a burst)
+budget: 58
+planning: {kind: morning, length_s: [420, 600], gap_s: 600, cost: 5}
+data: {kind: short, length_s: [240, 480], gap_s: [420, 900], cost: 2}
+long: {kind: evening, every: 4, min_length_s: 420, cost: 3}
+# Cleanup of the backlog on board: the first data pass of every 6th block (once a day) is long
+drain: {every_blocks: 6, length_s: 1500}
+# Once a day a block has only its planning pass: 4 h without contact, then a contact
+silent_every_blocks: 6
+closed_loop_chance: 0.5
+# About 8 passes in 10 are not disturbed. radio-cut ends the radio early (the emulator does it from the
+# plan); loss and kill are commands of the context (stress-context.json)
+disturbances:
+  none: {weight: 80}
+  radio-cut: {weight: 9, fraction: [0.3, 0.8]}
+  loss: {weight: 8}
+  kill: {every_blocks: 2}

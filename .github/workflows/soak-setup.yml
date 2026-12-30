@@ -1,16 +1,12 @@
-# Starts the operational soak run on the bench. The run itself is conducted by the service this starts
-# (Operational/OperationalDeployment/test/ops/README.md), not by CI.
+# Builds the deployment on the soak runner and starts the soak run on the bench: the flight software as a
+# service of the flight computer, the conductor as a service of the runner. The run itself is conducted by
+# that service (Operational/OperationalDeployment/soak/README.md), not by CI.
 name: Soak Setup
 
 on:
   workflow_dispatch:
-    inputs:
-      artifacts:
-        description: Directory on the runner with the aarch64 flight build (see soak/setup.sh)
-        required: true
-      environment:
-        description: Script on the runner that activates the Python environment and fprime-wasm
-        required: true
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -18,24 +14,46 @@ permissions:
 concurrency: operational-soak
 
 env:
-  SOAK: Operational/OperationalDeployment/soak
-  ARTIFACTS: ${{ inputs.artifacts }}
-  ENVIRONMENT: ${{ inputs.environment }}
+  DEPLOYMENT: Operational/OperationalDeployment
+  BUILD: build-artifacts/Linux/Operational_OperationalDeployment
 
 jobs:
   setup:
+    # The runner has the architecture and the C library of the flight computer: the build is native
     runs-on: [self-hosted, soak-test]
+    timeout-minutes: 120
     steps:
-      # Before the checkout, with the scripts of the run in progress: the workspace is where it runs
-      - name: Stop a run in progress
-        run: if [ -x "${SOAK}/stop.sh" ]; then "${SOAK}/stop.sh"; fi
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          # The records of the runs (soak/run, soak/old, yamcs-data) are untracked files of this workspace
-          clean: false
-      - name: Start the run
+      - name: Build the flight software
         run: |
-          . "${ENVIRONMENT}"
+          python3 -m venv build-venv
+          . build-venv/bin/activate
           pip install -q -r requirements.txt ./ground
-          "${SOAK}/setup.sh" "${ARTIFACTS}"
+          export PATH="${PATH}:${HOME}/.cargo/bin"
+          fprime-util generate -f
+          (cd "${DEPLOYMENT}" && fprime-util build -j"$(nproc)")
+      - name: Build the sequences and the scheduler table
+        run: |
+          . build-venv/bin/activate
+          export PATH="${PATH}:${HOME}/.cargo/bin"
+          (cd "${DEPLOYMENT}/seq" && fprime-wasm build)
+          python3 lib/fprime/Svc/SeqScheduler/scripts/seq_schedule_table.py \
+              --dictionary "${BUILD}"/dict/*TopologyDictionary.json \
+              "${DEPLOYMENT}/seq/seqSched.json" seqSched.tbl
+      - name: Check the ground tooling
+        run: |
+          . build-venv/bin/activate
+          python -m pytest -q ground/tests
+      - name: Assemble the soak artifact
+        run: |
+          "${DEPLOYMENT}/soak/assemble.sh" artifacts
+      - uses: lestarch-autobot/fprime-actions/soak-setup@911ae687e4f6e41d836a2cd7c0fd428a3439ffe6  # lestarch-autobot/fprime-actions PR 2
+        with:
+          deployment-name: operational
+          platform: linux-remote
+          fsw-ip: 192.168.10.2
+          fsw-args: -a 192.168.10.1 -p 50001
+          service-scope: user
+          ground-command: soak/ground.sh

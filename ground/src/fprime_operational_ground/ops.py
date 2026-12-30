@@ -18,10 +18,11 @@ import subprocess
 from pathlib import Path
 
 from . import opsplan
-from .records import append_record, load_json, read_records, store_json  # noqa: F401
+from fprime_link_emulator.conduct.records import append_record, load_json, read_records, store_json  # noqa: F401
 
 # Sequences the scheduler rows run, staged on board by the morning test (opsplan: START, END, BURST, COLLECT)
-STAGED = ("pass_open.wasm", "pass_start.wasm", "pass_end.wasm", "burst.wasm", "timelapse.wasm", "photos.wasm")
+STAGED = ("pass_open.wasm", "pass_start.wasm", "pass_end.wasm", "burst.wasm", "timelapse.wasm", "photos.wasm",
+          "ops_tidy.wasm")
 MORNING = {"pass": "morning_pass", "collect": "morning_collect"}
 
 
@@ -63,6 +64,14 @@ class Context:
     power_off: tuple[str, ...] | None = None  # command that stops it; safe to repeat
     wake_lead_s: int = 90  # on this long before a pass or activity
     wake_tail_s: int = 30  # off this long after it
+    # Of a soak with light stress and cleanup (soak/stress-context.json); see the conducted runs of
+    # fprime-link-emulator for each
+    stress: Path | None = None  # rules of the seeded stress plan, which then keeps the plan; needs generate false
+    disturbances: dict | None = None  # name of a disturbance of the plan to {command, after, at_s, at_fraction, restarts}
+    sample: tuple[str, ...] | None = None  # command that prints the resource sample of a pass as JSON
+    trend_rules: Path | None = None  # what the report says of the growth of each sampled value
+    tidy_delay_s: int | None = None  # a catalog tidy this long after each morning pass; none without it
+    test_timeout_s: int | None = None  # a test still running this long after its pass ended is stopped
 
     @classmethod
     def load(cls, path: Path) -> Context:
@@ -79,8 +88,10 @@ class Context:
         for key, value in data.items():
             if names[key].type.startswith("Path"):  # also "Path | None"
                 value = None if value is None else (path.parent / value).resolve()
-            elif key in ("collect_at", "power_on", "power_off") and value is not None:
-                value = tuple(value)
+            elif key in ("collect_at", "power_on", "power_off", "sample") and value is not None:
+                value = tuple(str(word).replace("{here}", str(path.parent)) for word in value)
+            elif key == "disturbances" and value is not None:
+                value = cls._disturbances(path, value)
             values[key] = value
         try:
             context = cls(**values)
@@ -90,9 +101,41 @@ class Context:
             raise ContextError(f"{path}: days must be at least 1")
         if (context.power_on is None) != (context.power_off is None):
             raise ContextError(f"{path}: power_on and power_off are given together")
+        if context.stress is not None and context.generate:
+            raise ContextError(f"{path}: stress keeps the plan: generate must be false")
         if context.horizon_h is not None and context.horizon_h <= 0:
             raise ContextError(f"{path}: horizon_h must be above 0")
+        for name in ("tidy_delay_s", "test_timeout_s"):
+            value = getattr(context, name)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
+                raise ContextError(f"{path}: {name} must be a whole number of seconds above 0")
+        for name in ("stress", "trend_rules"):
+            if getattr(context, name) is not None and not getattr(context, name).is_file():
+                raise ContextError(f"{path}: {name}: no file {getattr(context, name)}")
         return context
+
+    @staticmethod
+    def _disturbances(path: Path, value) -> dict:
+        allowed = {"command", "after", "at_s", "at_fraction", "restarts"}
+        if not isinstance(value, dict) or not all(isinstance(entry, dict) and set(entry) <= allowed for entry in value.values()):
+            raise ContextError(f"{path}: disturbances: each name holds only {sorted(allowed)}")
+        found = {}
+        for name, entry in value.items():
+            entry = dict(entry)
+            for key in ("command", "after"):
+                if entry.get(key) is not None:
+                    if not isinstance(entry[key], list) or not entry[key]:
+                        raise ContextError(f"{path}: disturbances.{name}.{key}: expected a command as a list")
+                    entry[key] = tuple(str(word).replace("{here}", str(path.parent)) for word in entry[key])
+            fraction = entry.get("at_fraction")
+            if fraction is not None and (isinstance(fraction, bool) or not isinstance(fraction, (int, float)) or not 0 <= fraction <= 1):
+                raise ContextError(f"{path}: disturbances.{name}.at_fraction: expected a number from 0 to 1")
+            if fraction is not None and entry.get("at_s") is not None:
+                raise ContextError(f"{path}: disturbances.{name}: at_s or at_fraction, not both")
+            if not isinstance(entry.get("restarts", False), bool):
+                raise ContextError(f"{path}: disturbances.{name}.restarts: expected true or false")
+            found[str(name)] = entry
+        return found
 
     @property
     def wakes(self) -> bool:

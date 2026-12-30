@@ -1,6 +1,5 @@
 import datetime as dt
 import json
-import sys
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -58,8 +57,8 @@ def test_the_device_is_on_only_around_passes_and_activities(tmp_path):
     passes, _ = opsplan.load_passes(context.plan)
     assert windows[0] == (passes[0]["start"] - dt.timedelta(seconds=90), passes[0]["end"] + dt.timedelta(seconds=30))
     assert sum((end - start).total_seconds() for start, end in windows) < 1.5 * 3600
-    assert conduct.wanted_on(context, passes[0]["start"])
-    assert not conduct.wanted_on(context, passes[0]["end"] + dt.timedelta(minutes=5))
+    conducted = conduct.the_run(tmp_path / "context.json", tmp_path, None)
+    assert conducted.awake() == windows and conducted.power_on == context.power_on
 
 
 def test_a_morning_writes_twelve_hours_of_rows_all_due_while_the_device_is_on(tmp_path):
@@ -104,11 +103,3 @@ def test_power_is_given_with_both_commands_or_none(tmp_path):
     with pytest.raises(ops.ContextError):
         run(tmp_path, power_off=None)
     assert not run(tmp_path, power_on=None, power_off=None).wakes
-
-
-def test_the_switch_is_recorded_and_a_failed_command_says_so(tmp_path):
-    context = run(tmp_path, power_on=[sys.executable, "-c", "print('on')"], power_off=[sys.executable, "-c", "raise SystemExit(3)"])
-    assert conduct.switch(context, True, EPOCH)
-    assert not conduct.switch(context, False, EPOCH)
-    lines = [json.loads(line) for line in (context.run_dir / conduct.POWER_LOG).read_text().splitlines()]
-    assert [(line["power"], line["exit_code"]) for line in lines] == [("on", 0), ("off", 3)]

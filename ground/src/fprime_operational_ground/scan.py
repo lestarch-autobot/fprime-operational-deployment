@@ -48,8 +48,10 @@ def load_allowed(path: Path) -> dict[str, str]:
         raise ScanError(f"{path}: expected a list of entries")
     allowed = {}
     for entry in entries:
+        if isinstance(entry, dict) and set(entry) == {"failure", "issue", "why"}:
+            continue  # a known failure of a test: the soak report reads it, no event is allowed by it
         if not isinstance(entry, dict) or set(entry) != {"event", "issue", "why"}:
-            raise ScanError(f"{path}: an entry holds exactly event, issue and why: {entry!r}")
+            raise ScanError(f"{path}: an entry holds exactly event or failure, issue and why: {entry!r}")
         if not str(entry["issue"]).startswith("https://"):
             raise ScanError(f"{path}: {entry['event']}: issue must be the address of the issue")
         allowed[str(entry["event"])] = str(entry["issue"])

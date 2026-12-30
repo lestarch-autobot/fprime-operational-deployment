@@ -9,6 +9,7 @@ import datetime as dt
 from pathlib import Path
 
 from conftest import note_boot_count, realtime, wait_until
+from fprime_link_emulator.conduct import report
 from fprime_operational_ground import ops, opsplan, retry, scan
 from fprime_operational_ground.flight import NoEnd
 
@@ -54,7 +55,10 @@ def test_the_morning_sequences_are_built(context, planned, observed):
         int(planned["start"].timestamp()) + context.start_delay_s,
         context.bursts,
         context.sequence_dir,
-        opsplan.load_activities(context.activities),
+        [
+            *opsplan.load_activities(context.activities),
+            *opsplan.tidy_activities(opsplan.load_passes(context.plan)[0], context.tidy_delay_s),
+        ],
         None if context.horizon_h is None else int(context.horizon_h * 3600),
         context.awake(),
         context.morning_downlink,
@@ -92,7 +96,10 @@ def test_the_start_count_is_read(context, flight, state, observed):
     before, count = note_boot_count(flight, state, observed, 60)
     observed["wakes"] = context.wakes
     # A device switched on for the pass has a new start count each time: that is not a restart
-    observed["restarted"] = before is not None and count != before and not context.wakes
+    # nor is the restart a disturbance of the plan meant since the last pass
+    meant = report.restarts_pending(ops.read_records(context.run_dir))
+    risen = before is not None and count != before and not 0 < count - before <= meant
+    observed["restarted"] = risen and not context.wakes
     plan["restart"] = (before, count) if observed["restarted"] else None
 
 
