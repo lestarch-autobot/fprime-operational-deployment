@@ -138,7 +138,7 @@ def test_the_run_of_a_context_is_one_the_emulator_conducts(tmp_path):
     loaded.plan.write_text(json.dumps(PLAN))
     run = conduct.the_run(tmp_path / "context.json", tmp_path / "ops", tmp_path / "fprime-gds.yml")
     assert run.run_dir == loaded.run_dir and run.plan == loaded.plan and not run.endless
-    assert run.ground.command == ("fprime-yamcs", "-c", str(tmp_path / "fprime-gds.yml"))
+    assert run.ground.command == ("fprime-yamcs", "-c", str(tmp_path / "fprime-gds.yml"), "--skip-browser-open")
     assert run.ground.ready_url == "http://localhost:8090/api/instances/fprime-project"
     assert run.planning_kinds == {"morning"} and run.known_issues == tmp_path / "known.yml"
     assert run.sample == (f"{tmp_path}/sample.sh",) and run.trend_rules == tmp_path / "trends.yml"
