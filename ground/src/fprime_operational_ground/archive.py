@@ -2,7 +2,8 @@
 
     record of the passes -> times to keep -> delete from tm, events, pp, cmdhist -> ground started again
 
-Two things grow in yamcs-data. The rows of the archive: those older than `keep_archive_h` are deleted, but
+Two things grow in yamcs-data. The rows of the archive: those of `archive_tables` (telemetry packets,
+events, parameters, command history: all unless named) older than `keep_archive_h` are deleted, but
 for the time around a pass that did not pass, which stays to be looked at. And the write-ahead logs of
 RocksDB, most of the size: YAMCS folds them into its tables only when it starts, so the conductor starts
 the ground again, between passes and at most once in RESTART_EVERY, when yamcs-data is larger than
@@ -19,7 +20,8 @@ from pathlib import Path
 
 from . import ops
 
-TABLES = ("tm", "events", "pp", "cmdhist")  # every one is keyed by gentime
+# The table of each name of archive_tables; every one is keyed by gentime
+TABLES = {"telemetry": "tm", "events": "events", "parameters": "pp", "commands": "cmdhist"}
 MARGIN = dt.timedelta(minutes=15)  # kept before the start and after the end of a pass that did not pass
 STEP = dt.timedelta(hours=1)  # rows are deleted when this much more can go
 RESTART_EVERY = dt.timedelta(hours=24)
@@ -72,13 +74,13 @@ def _time(when: dt.datetime) -> str:
     return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
-def statements(spans: list[tuple[dt.datetime | None, dt.datetime]]) -> list[str]:
+def statements(spans: list[tuple[dt.datetime | None, dt.datetime]], names: tuple[str, ...] = ops.ARCHIVE_TABLES) -> list[str]:
     return [
-        f"delete from {table} where "
+        f"delete from {TABLES[name]} where "
         + ("" if start is None else f"gentime >= '{_time(start)}' and ")
         + f"gentime < '{_time(end)}'"
         for start, end in spans
-        for table in TABLES
+        for name in names
     ]
 
 
@@ -104,7 +106,7 @@ def prune(context: ops.Context, now: dt.datetime, execute=execute) -> int:
     until = now - dt.timedelta(hours=context.keep_archive_h)
     if since is not None and until - since < STEP:
         return 0
-    todo = statements(spans_to_delete(ops.read_records(context.run_dir), since, until))
+    todo = statements(spans_to_delete(ops.read_records(context.run_dir), since, until), context.archive_tables)
     try:
         for statement in todo:
             execute(context, statement)

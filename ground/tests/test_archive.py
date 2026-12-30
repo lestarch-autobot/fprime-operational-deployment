@@ -54,6 +54,20 @@ def test_times_are_given_to_yamcs_in_utc():
     )
 
 
+def test_only_the_named_tables_are_deleted_from(tmp_path):
+    import pytest
+
+    made = context(tmp_path, keep_archive_h=24, archive_tables=["events", "commands"])
+    ran = []
+    assert archive.prune(made, NOW, lambda _, statement: ran.append(statement.split()[2])) == 2
+    assert ran == ["events", "cmdhist"]
+    assert context(tmp_path).archive_tables == ops.ARCHIVE_TABLES == tuple(archive.TABLES)
+    assert archive.prune(context(tmp_path, keep_archive_h=24, archive_tables=[]), NOW + dt.timedelta(days=1), None) == 0
+    for wrong in (["tm"], ["events", "events"], "events"):
+        with pytest.raises(ops.ContextError):
+            context(tmp_path, archive_tables=wrong)
+
+
 def test_rows_are_deleted_a_step_at_a_time_and_again_after_a_failure(tmp_path):
     made = context(tmp_path, [record("a", "fail", 30)], keep_archive_h=24)
     ran = []
