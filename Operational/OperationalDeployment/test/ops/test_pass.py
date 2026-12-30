@@ -113,10 +113,14 @@ def test_no_restart(context, listened):
     )
 
 
-def test_files_arrived_correct(listened):
+def halted(context, listened) -> str:
+    return scan.halted(ops.read_records(context.run_dir), listened["realtime"])
+
+
+def test_files_arrived_correct(context, listened):
     """At least one data product came down, and every file that came down is whole: both hashes pass"""
     assert not listened["invalid"], f"files that are not whole data products: {listened['invalid']}"
-    assert listened["files"], "no data product came down in the pass"
+    assert listened["files"], f"no data product came down in the pass{halted(context, listened)}"
 
 
 def test_no_fatal_or_unknown_warning_in_realtime(listened, allowed):
@@ -124,9 +128,11 @@ def test_no_fatal_or_unknown_warning_in_realtime(listened, allowed):
     assert not failing, f"{len(failing)} failing realtime events, first: {failing[0]}"
 
 
-def test_no_fatal_or_unknown_warning_in_the_record(listened, allowed):
+def test_no_fatal_or_unknown_warning_in_the_record(context, listened, allowed):
     """The recorded events that came down: they cover the time the link was closed. A pass without a
     container of recorded events has scanned nothing, and fails"""
-    assert listened["containers"], "no container of recorded events came down: the closed time was not scanned"
+    assert listened["containers"], (
+        f"no container of recorded events came down{halted(context, listened)}: the closed time was not scanned"
+    )
     failing = scan.failures(listened["recorded"], allowed)
     assert not failing, f"{len(failing)} failing recorded events, first: {failing[0]}"

@@ -246,3 +246,50 @@ def test_the_soak_report_of_a_window_is_printed_and_judged(tmp_path, capsys):
     assert cli.main(["soak-report", str(tmp_path / "context.json"), "--window"]) == 0
     assert "p1" in capsys.readouterr().out
     assert (loaded.run_dir / "judged.json").is_file()
+
+
+def test_ground_logs_of_passes_that_passed_long_ago_are_deleted(tmp_path):
+    import os
+
+    made = context(tmp_path, keep_results_h=48)
+    made.results.mkdir(parents=True)
+    old = (NOW - dt.timedelta(hours=49)).timestamp()
+    for name, verdict, stamp in (("p1", "pass", old), ("p2", "fail", old), ("p3", "pass", NOW.timestamp())):
+        (made.results / f"{name}-gds").mkdir()
+        (made.results / f"{name}.json").write_text("{}")
+        os.utime(made.results / f"{name}-gds", (stamp, stamp))
+        with (made.run_dir / "passes.jsonl").open("a") as record:
+            record.write(json.dumps({"pass": name, "verdict": verdict}) + "\n")
+    (made.results / "p4-gds").mkdir()  # no record: the conductor went down in it
+    os.utime(made.results / "p4-gds", (old, old))
+    conduct.prune_results(made, NOW)
+    assert sorted(path.name for path in made.results.iterdir()) == [
+        "p1.json", "p2-gds", "p2.json", "p3-gds", "p3.json", "p4-gds"
+    ]
+    kept = context(tmp_path)  # no keep_results_h: nothing is deleted
+    conduct.prune_results(kept, NOW + dt.timedelta(days=30))
+    assert (made.results / "p3-gds").is_dir()
+
+
+@pytest.mark.parametrize("stress", [False, True])
+def test_the_conductor_tidies_at_each_tick_and_starts_a_large_ground_again(tmp_path, monkeypatch, stress):
+    (tmp_path / "known.yml").write_text("[]")
+    entries = {"generate": False}
+    if stress:
+        shipped = Path(__file__).parents[2] / "Operational/OperationalDeployment/soak"
+        stress_context = json.loads((shipped / "stress-context.json").read_text())
+        entries.update(stress=str(shipped / stress_context["stress"]), disturbances=stress_context["disturbances"])
+    loaded = context(tmp_path, **entries)
+    loaded.plan.write_text(json.dumps(PLAN))
+    tidied = []
+    monkeypatch.setattr(conduct, "tidy", lambda _, now: tidied.append(now))
+    run = conduct.the_run(tmp_path / "context.json", tmp_path, tmp_path / "fprime-gds.yml")
+    run.keep_planned(NOW)
+    assert tidied == [NOW]
+    assert run.restart_ground.data_dir == tmp_path / "yamcs-data"
+    assert conduct.the_run(tmp_path / "context.json", tmp_path, None).restart_ground is None
+    pruned = []
+    monkeypatch.undo()
+    monkeypatch.setattr(conduct.archive, "prune", lambda _, now: pruned.append(now))
+    conduct.tidy(loaded, NOW)
+    assert pruned == [NOW]

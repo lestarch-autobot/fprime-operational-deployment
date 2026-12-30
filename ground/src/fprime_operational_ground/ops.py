@@ -30,6 +30,10 @@ class ContextError(Exception):
     """The context file of a run is not usable."""
 
 
+# What of the YAMCS archive can be deleted: the name in a context, and its table (each keyed by gentime)
+ARCHIVE_TABLES = ("telemetry", "events", "parameters", "commands")
+
+
 @dataclasses.dataclass(frozen=True)
 class Context:
     """Where a run keeps its files and how it plans. Paths are absolute or relative to the context file."""
@@ -72,6 +76,10 @@ class Context:
     trend_rules: Path | None = None  # what the report says of the growth of each sampled value
     tidy_delay_s: int | None = None  # a catalog tidy this long after each morning pass; none without it
     test_timeout_s: int | None = None  # a test still running this long after its pass ended is stopped
+    keep_archive_h: int | None = None  # rows of the YAMCS archive are deleted after this long, but around a pass that did not pass
+    archive_tables: tuple[str, ...] = ARCHIVE_TABLES  # what keep_archive_h deletes: every kind unless named
+    archive_restart_mb: int | None = None  # fprime-yamcs is started again, at most daily, when yamcs-data is larger
+    keep_results_h: int | None = None  # ground logs of a pass that passed are deleted after this long; kept without it
 
     @classmethod
     def load(cls, path: Path) -> Context:
@@ -88,7 +96,7 @@ class Context:
         for key, value in data.items():
             if names[key].type.startswith("Path"):  # also "Path | None"
                 value = None if value is None else (path.parent / value).resolve()
-            elif key in ("collect_at", "power_on", "power_off", "sample") and value is not None:
+            elif key in ("collect_at", "power_on", "power_off", "sample", "archive_tables") and isinstance(value, list):
                 value = tuple(str(word).replace("{here}", str(path.parent)) for word in value)
             elif key == "disturbances" and value is not None:
                 value = cls._disturbances(path, value)
@@ -105,10 +113,15 @@ class Context:
             raise ContextError(f"{path}: stress keeps the plan: generate must be false")
         if context.horizon_h is not None and context.horizon_h <= 0:
             raise ContextError(f"{path}: horizon_h must be above 0")
-        for name in ("tidy_delay_s", "test_timeout_s"):
+        for name in ("tidy_delay_s", "test_timeout_s", "keep_results_h", "keep_archive_h", "archive_restart_mb"):
             value = getattr(context, name)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
-                raise ContextError(f"{path}: {name} must be a whole number of seconds above 0")
+                raise ContextError(f"{path}: {name} must be a whole number above 0")
+        if not isinstance(context.archive_tables, tuple):
+            raise ContextError(f"{path}: archive_tables is a list of {list(ARCHIVE_TABLES)}")
+        unknown = [name for name in context.archive_tables if name not in ARCHIVE_TABLES]
+        if unknown or len(set(context.archive_tables)) != len(context.archive_tables):
+            raise ContextError(f"{path}: archive_tables holds each of {list(ARCHIVE_TABLES)} at most once")
         for name in ("stress", "trend_rules"):
             if getattr(context, name) is not None and not getattr(context, name).is_file():
                 raise ContextError(f"{path}: {name}: no file {getattr(context, name)}")

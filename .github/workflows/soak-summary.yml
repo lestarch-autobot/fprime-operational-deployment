@@ -12,7 +12,7 @@ jobs:
     runs-on: [self-hosted, soak-test]
     timeout-minutes: 15
     steps:
-      - uses: lestarch-autobot/fprime-actions/soak-summary@911ae687e4f6e41d836a2cd7c0fd428a3439ffe6  # lestarch-autobot/fprime-actions PR 2
+      - uses: lestarch-autobot/fprime-actions/soak-summary@eee1dbdceff4e229f86f745d0145bd266b3b0dda  # release/soak-conducted-final
         with:
           deployment-name: operational
           summary-command: fprime-operational-ground soak-report soak/stress-context.json || true

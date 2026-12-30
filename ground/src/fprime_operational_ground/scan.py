@@ -98,6 +98,22 @@ def failures(seen: list[Seen], allowed: dict[str, str]) -> list[Seen]:
     ]
 
 
+# The catalog reports the file it could not send with this event, and sends no more in the pass
+HALT_EVENT = "DataProducts.dpCat.DpFileXmitError"
+HALTED = ": the catalog halted on a failed transfer"
+
+
+def halted(records: list[dict], realtime: list[Seen]) -> str:
+    """Said of a pass that brought nothing when the catalog reported a failed transfer in it: the catalog
+    then sends no more in the pass. known-warnings.yml lets exactly this text through, by its issue.
+    Not said twice running: the event tells that a transfer failed, not why, so a ground that takes no
+    file at all fails from its second pass on. `records` are those of the passes before."""
+    seen = any(event.name == HALT_EVENT for event in realtime)
+    before = [record["observed"] for record in records if "files" in (record.get("observed") or {})]
+    again = bool(before) and not before[-1]["files"]
+    return HALTED if seen and not again else ""
+
+
 def summary(seen: list[Seen]) -> dict[str, int]:
     """Count of each failing-severity event by name and source kind, for the record of the pass."""
     counts: dict[str, int] = {}
