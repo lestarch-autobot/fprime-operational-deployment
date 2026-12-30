@@ -24,6 +24,13 @@ module Operational {
     constant STACK_SIZE = 64 * 1024
   }
 
+  # A full command queue is an assertion, and SAVE_TABLE holds the thread of a scheduler while commands sent
+  # behind it wait. Each queue holds a SET_ROW for every row of its table, and 16 more commands
+  module SchedulerQueue {
+    constant seqScheduler = 64 + 16
+    constant collectScheduler = 16 + 16
+  }
+
   # ----------------------------------------------------------------------
   # Active component instances
   # ----------------------------------------------------------------------
@@ -91,7 +98,7 @@ module Operational {
   @ the times of its table (seqSched.tbl unless the parameter TABLE_FILE names another file). Its tick is the
   @ 1 Hz rate group. 64 rows: the start-up row, then 4 days of at most 5 passes, 2 rows each, and spare.
   instance seqScheduler: Svc.SeqScheduler base id 0x10009000 \
-    queue size Default.QUEUE_SIZE \
+    queue size SchedulerQueue.seqScheduler \
     stack size Default.STACK_SIZE \
     priority 22 \
   {
@@ -118,7 +125,7 @@ module Operational {
   @ Collection scheduler: runs the daily collection sequence on collectSeq at the times of its table
   @ (collectSched.tbl unless the parameter TABLE_FILE names another file). 16 rows: 4 days of at most 4 runs.
   instance collectScheduler: Svc.SeqScheduler base id 0x1001A000 \
-    queue size Default.QUEUE_SIZE \
+    queue size SchedulerQueue.collectScheduler \
     stack size Default.STACK_SIZE \
     priority 22 \
   {
