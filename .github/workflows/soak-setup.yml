@@ -49,7 +49,7 @@ jobs:
       - name: Assemble the soak artifact
         run: |
           "${DEPLOYMENT}/soak/assemble.sh" artifacts
-      - uses: lestarch-autobot/fprime-actions/soak-setup@devin/1798605446-soak-conducted
+      - uses: lestarch-autobot/fprime-actions/soak-setup@911ae687e4f6e41d836a2cd7c0fd428a3439ffe6  # lestarch-autobot/fprime-actions PR 2
         with:
           deployment-name: operational
           platform: linux-remote
