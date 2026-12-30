@@ -9,6 +9,7 @@ import datetime as dt
 from pathlib import Path
 
 from conftest import note_boot_count, realtime, wait_until
+from fprime_link_emulator.conduct import report
 from fprime_operational_ground import ops, opsplan, retry, scan
 from fprime_operational_ground.flight import NoEnd
 
@@ -95,7 +96,10 @@ def test_the_start_count_is_read(context, flight, state, observed):
     before, count = note_boot_count(flight, state, observed, 60)
     observed["wakes"] = context.wakes
     # A device switched on for the pass has a new start count each time: that is not a restart
-    observed["restarted"] = before is not None and count != before and not context.wakes
+    # nor is the restart a disturbance of the plan meant since the last pass
+    meant = report.restarts_pending(ops.read_records(context.run_dir))
+    risen = before is not None and count != before and not 0 < count - before <= meant
+    observed["restarted"] = risen and not context.wakes
     plan["restart"] = (before, count) if observed["restarted"] else None
 
 

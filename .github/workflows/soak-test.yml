@@ -11,7 +11,8 @@ on:
 permissions:
   contents: read
 
-concurrency: operational-soak-test
+# The group of Soak Setup: a judgement waits for a setup in progress, and a setup for a judgement
+concurrency: operational-soak
 
 jobs:
   judge:
@@ -29,6 +30,7 @@ jobs:
           path: |
             ~/fprime-soak-operational/run/passes.jsonl
             ~/fprime-soak-operational/run/samples.jsonl
-            ~/fprime-soak-operational/run/summary.json
+            ~/fprime-soak-operational/run/window-summary.json
+            ~/fprime-soak-operational/run/window-summary.md
             ~/fprime-soak-operational/run/summary.md
           if-no-files-found: warn

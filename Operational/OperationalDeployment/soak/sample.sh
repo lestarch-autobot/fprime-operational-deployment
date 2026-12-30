@@ -15,17 +15,19 @@ cd "${HOME}/fprime-soak-$1"
 pid=$(systemctl --user show -p MainPID --value "${unit}")
 [ "${pid}" -gt 0 ]
 count() { if [ -d "$1" ]; then find "$1" -xdev -type f | wc -l; else echo 0; fi; }
-printf '"fsw_started": %s, ' "$(stat -c %Y "/proc/${pid}")"
+# Start of the process in clock ticks since boot (field 22 of stat, counted after the name in brackets)
+printf '"fsw_started": %s, ' "$(sed 's/^.*) //' "/proc/${pid}/stat" | cut -d' ' -f20)"
 printf '"fsw_rss_kb": %s, ' "$(awk '/^VmRSS:/ {print $2}' "/proc/${pid}/status")"
 printf '"fsw_threads": %s, ' "$(awk '/^Threads:/ {print $2}' "/proc/${pid}/status")"
 printf '"fsw_open_files": %s, ' "$(ls "/proc/${pid}/fd" | wc -l)"
 printf '"dp_files": %s, ' "$(count DpCat)"
-printf '"dp_kb": %s, ' "$( (du -sk DpCat 2>/dev/null || echo 0) | cut -f1)"
+kb() { size=$(du -sk "$1" 2>/dev/null | tail -n 1 | cut -f1); echo "${size:-0}"; }
+printf '"dp_kb": %s, ' "$(kb DpCat)"
 printf '"uplink_files": %s, ' "$(count uplink)"
 printf '"flight_tmp_files": %s, ' "$(find /tmp -xdev -maxdepth 1 -user "$(id -un)" -type f 2>/dev/null | wc -l)"
 df -Pk . | awk 'NR == 2 {printf "\"flight_disk_used_percent\": %.3f", 100 * $3 / $2}'
 REMOTE
 )
-kb() { if [ -e "$1" ]; then du -sk "$1" | cut -f1; else echo 0; fi; }
+kb() { size=$(du -sk "$1" 2>/dev/null | tail -n 1 | cut -f1); echo "${size:-0}"; }
 printf '{%s, "ground_archive_kb": %s, "ground_run_kb": %s, ' "${flight}" "$(kb "${ground}/yamcs-data")" "$(kb "${ground}/run")"
 df -Pk "${ground}" | awk 'NR == 2 {printf "\"ground_disk_used_percent\": %.3f}\n", 100 * $3 / $2}'

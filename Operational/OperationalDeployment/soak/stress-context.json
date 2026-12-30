@@ -8,7 +8,7 @@
   "link_config": "../link/moon.yml",
   "days": 3,
   "timezone": "America/Los_Angeles",
-  "collect_at": ["12:00"],
+  "collect_at": [],
   "bursts": true,
   "generate": false,
   "stress": "stress.yml",

@@ -105,6 +105,13 @@ class Context:
             raise ContextError(f"{path}: stress keeps the plan: generate must be false")
         if context.horizon_h is not None and context.horizon_h <= 0:
             raise ContextError(f"{path}: horizon_h must be above 0")
+        for name in ("tidy_delay_s", "test_timeout_s"):
+            value = getattr(context, name)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
+                raise ContextError(f"{path}: {name} must be a whole number of seconds above 0")
+        for name in ("stress", "trend_rules"):
+            if getattr(context, name) is not None and not getattr(context, name).is_file():
+                raise ContextError(f"{path}: {name}: no file {getattr(context, name)}")
         return context
 
     @staticmethod
@@ -120,6 +127,13 @@ class Context:
                     if not isinstance(entry[key], list) or not entry[key]:
                         raise ContextError(f"{path}: disturbances.{name}.{key}: expected a command as a list")
                     entry[key] = tuple(str(word).replace("{here}", str(path.parent)) for word in entry[key])
+            fraction = entry.get("at_fraction")
+            if fraction is not None and (isinstance(fraction, bool) or not isinstance(fraction, (int, float)) or not 0 <= fraction <= 1):
+                raise ContextError(f"{path}: disturbances.{name}.at_fraction: expected a number from 0 to 1")
+            if fraction is not None and entry.get("at_s") is not None:
+                raise ContextError(f"{path}: disturbances.{name}: at_s or at_fraction, not both")
+            if not isinstance(entry.get("restarts", False), bool):
+                raise ContextError(f"{path}: disturbances.{name}.restarts: expected true or false")
             found[str(name)] = entry
         return found
 

@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from fprime_link_emulator.conduct import known, report, trend
+from fprime_link_emulator.conduct import known, report
 
 from . import __version__, conduct, launch, ops, opsplan, products
 
@@ -228,14 +228,15 @@ def _soak_report(args) -> int:
             stale,
             context.plan,
             window=args.window,
-            known=known.load(context.known_warnings),
-            rules=trend.load_rules(context.trend_rules),
+            known=context.known_warnings,
+            rules=context.trend_rules,
             title="Operational deployment soak",
         )
     except (known.KnownError, OSError, ValueError) as error:
         print(f"soak-report: {error}", file=sys.stderr)
         return 2
-    print((context.run_dir / "summary.md").read_text(encoding="utf-8"))
+    name = "window-summary.md" if args.window else "summary.md"
+    print((context.run_dir / name).read_text(encoding="utf-8"))
     return 0 if summary["verdict"] == "pass" else 1
 
 

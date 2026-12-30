@@ -48,7 +48,7 @@ rules give the same plan and a failure can be run again.
 | --- | --- | --- |
 | `radio-cut` | The emulator ends the radio part-way through the pass | As any open-loop pass; the cut file is reported by the catalog (deployment issue 15, known) |
 | `loss` | Downlink frame loss 10% for the pass (`fprime-link-emulator-ctl`), set back after it | Files that arrive are whole |
-| `kill` | `soak/kill.sh`: SIGKILL to the flight software half-way through a pass, once every second block; the service starts it again | The start count rises by exactly one; the report allows that one restart and no other |
+| `kill` | `soak/kill.sh`: SIGKILL to the flight software half-way through a pass, once every second block; the service starts it again | The start count rises by exactly one; the next pass, planning or not, allows that one restart and no other |
 | Silent block | Once a day a block has only its planning pass: 4 h without contact | The contact after it |
 
 Left out on purpose, because each stops the run by a cause already reported: two catalog builds at once
@@ -61,7 +61,7 @@ What is known to fill up, and what the plan does about it:
 
 | Fills up | Cleanup |
 | --- | --- |
-| State file of sent products (4096 slots) | `ops_tidy.wasm` as a row of the collection table, `tidy_delay_s` (120 s) after each planning pass, link closed, left out when the next pass is too near |
+| State file of sent products (4096 slots) | `ops_tidy.wasm` as a row of the collection table, `tidy_delay_s` (120 s) after each planning pass, link closed, left out when the next pass is too near. The soak plans no collection (`collect_at` is empty): a timelapse would hold the collection sequencer for hours and the tidy rows would wait behind it |
 | Products waiting on board | A sent product is deleted on board by CFDP. The first data pass of every 6th block is a 25 min drain pass. `dp_files` is sampled and its trend says when 4096 would be reached |
 | `uplink/`, `/tmp` on the flight computer | A failed uplink leaves nothing (`rx_keep_incomplete` = `DELETE`); staged sequences have fixed names and are written over. Both are sampled |
 | Record on the ground | `Soak Setup` starts a run with an empty install directory; `ground_run_kb` and `ground_archive_kb` are sampled |

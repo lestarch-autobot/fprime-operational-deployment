@@ -107,6 +107,10 @@ def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.R
             rules = stressplan.load_rules(context.stress)
         except stressplan.RulesError as error:
             raise ops.ContextError(str(error)) from None
+        # radio-cut is done by the emulator from the plan; any other needs its command
+        unknown = {choice.name for choice in rules.disturbances} - {"none", "radio-cut"} - set(context.disturbances or {})
+        if unknown:
+            raise ops.ContextError(f"{context.stress}: no command in disturbances of the context for {sorted(unknown)}")
         run.keep_planned = lambda now: stressplan.roll(context.plan, rules, now)
     if config is not None:
         config = Path(config).resolve()

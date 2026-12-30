@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+from pathlib import Path
 
 import pytest
 from fprime_operational_ground import conduct, ops, opsplan
@@ -131,6 +132,7 @@ PLAN = {"pass_plan": 1, "timezone": "UTC", "passes": [
 def test_the_run_of_a_context_is_one_the_emulator_conducts(tmp_path):
     """The ground, the tests, the record and the disturbances of this deployment, as the conductor takes them"""
     (tmp_path / "known.yml").write_text("[]")
+    (tmp_path / "trends.yml").write_text("[]")
     loaded = context(
         tmp_path, generate=False, sample=["{here}/sample.sh"], trend_rules="trends.yml", test_timeout_s=600,
         disturbances={"kill": {"command": ["{here}/kill.sh"], "at_fraction": 0.5, "restarts": True}},
@@ -201,3 +203,46 @@ def test_a_tidy_follows_each_morning_pass_that_leaves_it_room():
     (tidy,) = opsplan.tidy_activities(plan, 120)  # s2 opens 2 min after m2 ends: no room
     assert tidy["name"] == "m1-tidy" and tidy["sequence"] == "ops_tidy.wasm"
     assert tidy["start"] == start + dt.timedelta(minutes=7)
+
+
+SOAK = Path(__file__).resolve().parents[2] / "Operational" / "OperationalDeployment" / "soak"
+
+
+def test_the_shipped_stress_context_loads_and_its_disturbances_have_commands():
+    loaded = ops.Context.load(SOAK / "stress-context.json")
+    assert loaded.stress == SOAK / "stress.yml" and loaded.trend_rules == SOAK / "trends.yml"
+    assert set(loaded.disturbances) == {"kill", "loss"} and loaded.disturbances["kill"]["restarts"]
+    assert loaded.disturbances["kill"]["command"] == (str(SOAK / "kill.sh"),)
+
+
+def test_a_disturbance_of_the_rules_without_a_command_is_refused(tmp_path):
+    (tmp_path / "stress.yml").write_text(
+        "epoch: 2026-12-18T12:00:00+00:00\ntimezone: UTC\nseed: 1\n"
+        "planning: {kind: morning, length_s: [300, 400], gap_s: 600, cost: 5}\n"
+        "data: {kind: short, length_s: [200, 400], gap_s: [600, 900], cost: 2}\n"
+        "disturbances: {none: {weight: 8}, kill: {every_blocks: 2}}\n"
+    )
+    context(tmp_path, stress="stress.yml", generate=False)
+    with pytest.raises(ops.ContextError, match="kill"):
+        conduct.the_run(tmp_path / "context.json", tmp_path, None)
+
+
+@pytest.mark.parametrize("entry", [{"tidy_delay_s": -5}, {"tidy_delay_s": "120"}, {"test_timeout_s": 0},
+                                   {"disturbances": {"kill": {"command": ["k"], "at_fraction": 7}}},
+                                   {"disturbances": {"kill": {"command": ["k"], "restarts": "no"}}}])
+def test_a_context_entry_of_the_soak_out_of_range_is_refused(tmp_path, entry):
+    with pytest.raises(ops.ContextError):
+        context(tmp_path, **entry)
+
+
+def test_the_soak_report_of_a_window_is_printed_and_judged(tmp_path, capsys):
+    """soak-report on a run with one passed pass: the window report, and nothing left for the next window"""
+    from fprime_operational_ground import cli
+
+    loaded = context(tmp_path)
+    (tmp_path / "known.yml").write_text("[]\n")
+    ops.append_record(loaded.run_dir, {"pass": "p1", "kind": "short", "loop": 0, "verdict": "pass", "failures": [],
+                                       "start": NOW.isoformat(), "end": NOW.isoformat(), "finished": NOW.isoformat()})
+    assert cli.main(["soak-report", str(tmp_path / "context.json"), "--window"]) == 0
+    assert "p1" in capsys.readouterr().out
+    assert (loaded.run_dir / "judged.json").is_file()
