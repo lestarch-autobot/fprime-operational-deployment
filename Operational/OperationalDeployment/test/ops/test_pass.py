@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from conftest import note_boot_count, realtime, wait_until
+from fprime_link_emulator.conduct import report
 from fprime_operational_ground import ops, products, scan
 
 # Seconds after the scheduled opening within which realtime telemetry must arrive
@@ -99,13 +100,17 @@ def test_the_link_opened(listened):
 
 
 def test_no_restart(context, listened):
-    """The start count is the one of the pass before; a device switched on for the pass has a later one"""
+    """The start count is the one of the pass before; a device switched on for the pass has a later one.
+    A disturbance of the plan that restarts the flight software allows one start more, once"""
     assert listened["opened"], "the pass did not open"
     before, count = listened["boot"]
     if context.wakes:
         assert before is None or count > before, f"BootCount {count} is not above {before}: the device did not sleep"
         return
-    assert before is None or count == before, f"BootCount went from {before} to {count} since the last pass"
+    meant = report.restarts_pending(ops.read_records(context.run_dir))
+    assert before is None or 0 <= count - before <= meant, (
+        f"BootCount went from {before} to {count} since the last pass, with {meant} restarts meant"
+    )
 
 
 def test_files_arrived_correct(listened):

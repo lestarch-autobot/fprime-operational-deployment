@@ -9,7 +9,9 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, conduct, launch, ops, opsplan, products, report
+from fprime_link_emulator.conduct import known, report, trend
+
+from . import __version__, conduct, launch, ops, opsplan, products
 
 
 def _session(args):
@@ -220,7 +222,19 @@ def _soak_report(args) -> int:
         print(f"soak-report: {error}", file=sys.stderr)
         return 2
     stale = None if args.stale_hours is None else args.stale_hours * 3600
-    summary = report.write(context.run_dir, stale, context.plan)
+    try:
+        summary = report.write(
+            context.run_dir,
+            stale,
+            context.plan,
+            window=args.window,
+            known=known.load(context.known_warnings),
+            rules=trend.load_rules(context.trend_rules),
+            title="Operational deployment soak",
+        )
+    except (known.KnownError, OSError, ValueError) as error:
+        print(f"soak-report: {error}", file=sys.stderr)
+        return 2
     print((context.run_dir / "summary.md").read_text(encoding="utf-8"))
     return 0 if summary["verdict"] == "pass" else 1
 
@@ -400,6 +414,11 @@ def _parser() -> argparse.ArgumentParser:
     soak.add_argument("context", type=Path)
     soak.add_argument(
         "--stale-hours", type=float, help="fail when the newest pass record is older: the conductor is silent"
+    )
+    soak.add_argument(
+        "--window",
+        action="store_true",
+        help="judge only the passes recorded since the report with --window before: a failure fails one report",
     )
     soak.set_defaults(function=_soak_report)
     return parser

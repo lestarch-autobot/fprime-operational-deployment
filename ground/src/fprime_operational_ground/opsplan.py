@@ -91,7 +91,7 @@ def load_passes(path: Path) -> tuple[list[dict], ZoneInfo]:
                 radio_end = dt.datetime.fromisoformat(str(radio_end))
             passes.append(
                 {"name": item["name"], "kind": item["kind"], "start": start, "end": end, "loop": loop,
-                 "radio_end": radio_end}
+                 "radio_end": radio_end, "disturbance": item.get("disturbance")}
             )
     except (KeyError, TypeError, ValueError) as error:
         raise PlanError(f"{path}: {error}") from None
@@ -131,6 +131,31 @@ def load_activities(path: Path | None) -> list[dict]:
     if len({item["name"] for item in found}) != len(found):
         raise PlanError(f"{path}: activity names are not unique")
     return sorted(found, key=lambda item: item["start"])
+
+
+TIDY_SEQUENCE = "ops_tidy.wasm"
+
+
+def tidy_activities(passes: list[dict], delay_s: int | None) -> list[dict]:
+    """A catalog tidy `delay_s` after each morning pass ends, as activities of the collection table. The tidy
+    forgets the products already sent and builds the catalog again, so the record of sent products does not
+    fill. It needs the link closed and no other build near it: a morning pass followed sooner than twice
+    the delay by another pass gets none."""
+    if delay_s is None:
+        return []
+    found = []
+    for item in passes:
+        if item["kind"] != "morning":
+            continue
+        start = item["end"] + dt.timedelta(seconds=delay_s)
+        later = [other["start"] for other in passes if other["start"] > item["start"]]
+        if later and later[0] < start + dt.timedelta(seconds=delay_s):
+            continue
+        found.append(
+            {"name": item["name"] + "-tidy", "start": start, "end": start + dt.timedelta(seconds=1),
+             "sequence": TIDY_SEQUENCE}
+        )
+    return found
 
 
 def wake_windows(passes: list[dict], extra: list[dict], lead_s: int, tail_s: int) -> list[tuple[dt.datetime, dt.datetime]]:

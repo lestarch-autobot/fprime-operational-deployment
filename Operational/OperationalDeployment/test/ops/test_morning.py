@@ -54,7 +54,10 @@ def test_the_morning_sequences_are_built(context, planned, observed):
         int(planned["start"].timestamp()) + context.start_delay_s,
         context.bursts,
         context.sequence_dir,
-        opsplan.load_activities(context.activities),
+        [
+            *opsplan.load_activities(context.activities),
+            *opsplan.tidy_activities(opsplan.load_passes(context.plan)[0], context.tidy_delay_s),
+        ],
         None if context.horizon_h is None else int(context.horizon_h * 3600),
         context.awake(),
         context.morning_downlink,
