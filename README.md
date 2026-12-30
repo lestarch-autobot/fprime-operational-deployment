@@ -327,6 +327,16 @@ which is an empty `rx_dir` that accepts any destination; the deployment prints a
 class 1 uplink is unacknowledged, so YAMCS reports a refused file as `COMPLETED`: the event is the only
 evidence.
 
+`rx_keep_incomplete` of both channels is `DELETE`: an uplink that does not complete leaves no partial file
+under its destination name and no temporary file in `/tmp`.
+
+### Sequence file confinement
+
+`DEFAULT_SEQ_BASE_DIR` ([`WasmSequencerCfg.fpp`](Operational/project/config/WasmSequencerCfg.fpp)) is `.`, so
+all four sequencers take sequence files from the working directory of the flight software only: a name with
+a `..` component is refused with `SequenceFilePathNotContained`, and an absolute name is read as relative to
+the working directory. It is the compiled default, so it holds without `PrmDb.dat`.
+
 CFDP channel 0 carries all transfers with the ground. Channel 1 shares its downlink queue and receives no
 uplinked PDUs, so use it for class 1 downlink only.
 
