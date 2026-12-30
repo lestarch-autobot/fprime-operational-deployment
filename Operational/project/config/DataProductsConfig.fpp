@@ -11,9 +11,12 @@ module DataProductsConfig {
         # A burst of 10 products (dpBurst) reaches each of these queues while the recorders and the
         # camera write theirs: a full queue is an assertion, so each holds twice the burst. dpMgr takes
         # as many products in one tick as there are buffers (16), from a rate group of higher priority.
-        # dpCat is told of each product written, and no buffer bounds that: it holds the largest burst
-        # (64) while it builds the catalog or rewrites its state file
-        constant dpCat    = 80
+        # dpCat is told of each product written, and no buffer bounds that. While it builds the catalog it
+        # handles none of these messages, and the build itself makes products: it emits two events for each
+        # file, which eventLoggerDp records 100 to a product, so a build of a full catalog (DP_MAX_FILES,
+        # 4096) writes 82 products of its own events. The queue holds twice that, plus the largest burst
+        # (64). Raise it with DP_MAX_FILES or when eventLoggerDp records fewer events per product
+        constant dpCat    = 232
         constant dpMgr  = 40
         constant dpWriter   = 20
         constant dpBufferAccumulator = 20
