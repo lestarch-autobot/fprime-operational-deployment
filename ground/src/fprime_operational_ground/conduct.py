@@ -111,7 +111,7 @@ def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.R
     if config is not None:
         config = Path(config).resolve()
         run.ground = conductor.Ground(
-            command=("fprime-yamcs", "-c", str(config)),
+            command=("fprime-yamcs", "-c", str(config), "--skip-browser-open"),
             cwd=config.parent,
             ready_url=f"http://{context.yamcs}/api/instances/{context.instance}",
             ready_timeout_s=YAMCS_START_S,
