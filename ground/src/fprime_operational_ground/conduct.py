@@ -20,7 +20,7 @@ from pathlib import Path
 
 from fprime_link_emulator.conduct import conductor, stressplan
 
-from . import ops, opsplan
+from . import archive, ops, opsplan
 
 TESTS = {"morning": "test_morning.py"}
 DEFAULT_TEST = "test_pass.py"
@@ -61,6 +61,12 @@ def prune_results(context: ops.Context, now: dt.datetime) -> None:
     for path in context.results.glob("*-gds"):
         if path.is_dir() and path.name[: -len("-gds")] not in kept and path.stat().st_mtime < before:
             shutil.rmtree(path, ignore_errors=True)
+
+
+def tidy(context: ops.Context, now: dt.datetime) -> None:
+    """What the conductor clears away as it goes: old ground logs and old rows of the archive"""
+    prune_results(context, now)
+    archive.prune(context, now)
 
 
 def lead_s(context: ops.Context, item: dict) -> int:
@@ -107,7 +113,7 @@ def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.R
         junit=lambda item: context.results / f"{item['name']}.xml",
         observed=lambda item: context.results / f"{item['name']}.json",
         control=context.control,
-        keep_planned=lambda now: (keep_planned(context, now), prune_results(context, now))[0],
+        keep_planned=lambda now: (keep_planned(context, now), tidy(context, now))[0],
         endless=context.generate or context.stress is not None,
         planning_kinds=frozenset({"morning"}),
         sample=context.sample,
@@ -125,7 +131,7 @@ def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.R
         unknown = {choice.name for choice in rules.disturbances} - {"none", "radio-cut"} - set(context.disturbances or {})
         if unknown:
             raise ops.ContextError(f"{context.stress}: no command in disturbances of the context for {sorted(unknown)}")
-        run.keep_planned = lambda now: (stressplan.roll(context.plan, rules, now), prune_results(context, now))[0]
+        run.keep_planned = lambda now: (stressplan.roll(context.plan, rules, now), tidy(context, now))[0]
     if config is not None:
         config = Path(config).resolve()
         run.ground = conductor.Ground(
@@ -135,6 +141,8 @@ def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.R
             ready_timeout_s=YAMCS_START_S,
             log="fprime-yamcs.log",
         )
+        # fprime-yamcs keeps its archive beside its configuration file
+        run.restart_ground = archive.Restarts(context, config.parent / "yamcs-data", utc_now())
     if context.wakes:
         run.awake, run.power_on, run.power_off = context.awake, context.power_on, context.power_off
     for name, entry in (context.disturbances or {}).items():
