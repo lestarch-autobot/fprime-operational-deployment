@@ -7,4 +7,4 @@
 # Link emulator of the standard run (Operational/OperationalDeployment/link), with its fprime-gds plugin.
 # moon.yml needs drop_burst_max. The conductor and the soak report of the ground package are its
 # conducted runs.
-fprime-link-emulator[framing] @ git+https://github.com/lestarch-autobot/fprime-link-emulator@73ce6beb02dd852e8fe796d31cf5479eb1f1cbba
+fprime-link-emulator[framing] @ git+https://github.com/lestarch-autobot/fprime-link-emulator@0ef5093c69d4581b30925f05588aa80017250f87
