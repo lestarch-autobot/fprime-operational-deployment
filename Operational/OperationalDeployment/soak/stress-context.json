@@ -1,0 +1,26 @@
+{
+  "run_dir": "../run",
+  "plan": "../run/pass-plan.json",
+  "tables": "../run/ops-tables.json",
+  "dictionary": "../dict/OperationalDeploymentTopologyDictionary.json",
+  "seq_dir": "../seq",
+  "known_warnings": "../test/ops/known-warnings.yml",
+  "link_config": "../link/moon.yml",
+  "days": 3,
+  "timezone": "America/Los_Angeles",
+  "collect_at": ["12:00"],
+  "bursts": true,
+  "generate": false,
+  "stress": "stress.yml",
+  "tidy_delay_s": 120,
+  "test_timeout_s": 900,
+  "sample": ["{here}/sample.sh"],
+  "trend_rules": "trends.yml",
+  "disturbances": {
+    "kill": {"command": ["{here}/kill.sh"], "at_fraction": 0.5, "restarts": true},
+    "loss": {
+      "command": ["fprime-link-emulator-ctl", "set", "downlink.drop_prob", "0.1"],
+      "after": ["fprime-link-emulator-ctl", "set", "downlink.drop_prob", "0.005"]
+    }
+  }
+}

@@ -1,4 +1,4 @@
-# Publishes the summary of the operational soak run without judging it.
+# Publishes the summary of the whole soak run without judging it.
 name: Soak Summary
 
 on:
@@ -10,8 +10,9 @@ permissions:
 jobs:
   summary:
     runs-on: [self-hosted, soak-test]
+    timeout-minutes: 15
     steps:
-      - name: Summary
-        run: |
-          PYTHONPATH=ground/src python3 -m fprime_operational_ground.report Operational/OperationalDeployment/soak/run \
-              >> "${GITHUB_STEP_SUMMARY}" || true
+      - uses: lestarch-autobot/fprime-actions/soak-summary@devin/1798605446-soak-conducted
+        with:
+          deployment-name: operational
+          summary-command: fprime-operational-ground soak-report soak/stress-context.json || true

@@ -1,0 +1,14 @@
+# What the soak report says of each value sample.sh prints after a pass (soak/README.md). None fails the
+# report yet: the first weeks of the run set what growth is normal. A value that resets with a start of the
+# flight software is fitted from its last start.
+- {name: fsw_rss_kb, rise_percent: 10, resets_on: fsw_started}
+- {name: fsw_threads, rise_percent: 0, resets_on: fsw_started}
+- {name: fsw_open_files, rise_percent: 10, resets_on: fsw_started}
+- {name: dp_files, limit: 4096}
+- {name: dp_kb}
+- {name: uplink_files, rise_percent: 50}
+- {name: flight_tmp_files, rise_percent: 50}
+- {name: flight_disk_used_percent, limit: 100}
+- {name: ground_archive_kb}
+- {name: ground_run_kb}
+- {name: ground_disk_used_percent, limit: 100}
