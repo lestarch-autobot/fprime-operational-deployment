@@ -47,7 +47,8 @@ jobs:
           . build-venv/bin/activate
           python -m pytest -q ground/tests
       - name: Assemble the soak artifact
-        run: "${DEPLOYMENT}/soak/assemble.sh" artifacts
+        run: |
+          "${DEPLOYMENT}/soak/assemble.sh" artifacts
       - uses: lestarch-autobot/fprime-actions/soak-setup@devin/1798605446-soak-conducted
         with:
           deployment-name: operational
