@@ -246,3 +246,22 @@ def test_the_soak_report_of_a_window_is_printed_and_judged(tmp_path, capsys):
     assert cli.main(["soak-report", str(tmp_path / "context.json"), "--window"]) == 0
     assert "p1" in capsys.readouterr().out
     assert (loaded.run_dir / "judged.json").is_file()
+
+
+def test_ground_logs_of_passes_that_passed_long_ago_are_deleted(tmp_path):
+    import os
+
+    made = context(tmp_path, keep_results_h=48)
+    made.results.mkdir(parents=True)
+    old = (NOW - dt.timedelta(hours=49)).timestamp()
+    for name, verdict, stamp in (("p1", "pass", old), ("p2", "fail", old), ("p3", "pass", NOW.timestamp())):
+        (made.results / f"{name}-gds").mkdir()
+        (made.results / f"{name}.json").write_text("{}")
+        os.utime(made.results / f"{name}-gds", (stamp, stamp))
+        with (made.run_dir / "passes.jsonl").open("a") as record:
+            record.write(json.dumps({"pass": name, "verdict": verdict}) + "\n")
+    conduct.prune_results(made, NOW)
+    assert sorted(path.name for path in made.results.iterdir()) == ["p1.json", "p2-gds", "p2.json", "p3-gds", "p3.json"]
+    kept = context(tmp_path)  # no keep_results_h: nothing is deleted
+    conduct.prune_results(kept, NOW + dt.timedelta(days=30))
+    assert (made.results / "p3-gds").is_dir()

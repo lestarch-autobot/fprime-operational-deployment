@@ -7,3 +7,12 @@
 - event: DataProducts.dpCat.DpFileXmitError
   issue: https://github.com/lestarch-autobot/fprime-operational-deployment/issues/15
   why: An open-loop pass whose radio stops early cuts the file in flight; CFDP times out and the catalog reports the file and halts.
+# Failures of the test of a pass that do not fail it, by a part of their text
+- failure: "no data product came down in the pass: the catalog halted on a failed transfer"
+  issue: https://github.com/lestarch-autobot/fprime-operational-deployment/issues/15
+  why: The first file of the pass failed (loss, or a file cut by the pass before) and the catalog halts on
+    a failed transfer (nasa/fprime 6673), so the pass brings nothing. A pass that brings nothing without
+    the event still fails.
+- failure: "no container of recorded events came down: the catalog halted on a failed transfer"
+  issue: https://github.com/lestarch-autobot/fprime-operational-deployment/issues/15
+  why: The same halt leaves the recorded events on board; the next pass that brings them scans them.

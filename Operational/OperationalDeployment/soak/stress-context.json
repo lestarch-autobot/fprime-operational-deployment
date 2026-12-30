@@ -14,6 +14,7 @@
   "stress": "stress.yml",
   "tidy_delay_s": 120,
   "test_timeout_s": 900,
+  "keep_results_h": 48,
   "sample": ["{here}/sample.sh"],
   "trend_rules": "trends.yml",
   "disturbances": {

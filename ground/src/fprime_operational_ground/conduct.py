@@ -14,6 +14,7 @@ Stop it with SIGINT or SIGTERM: it ends after the test in progress and stops the
 from __future__ import annotations
 
 import datetime as dt
+import shutil
 import sys
 from pathlib import Path
 
@@ -47,6 +48,19 @@ def keep_planned(context: ops.Context, now: dt.datetime) -> None:
 
     today = now.astimezone(ZoneInfo(zone_name)).date()
     opsplan.extend_plan(context.plan, today, context.days, context.seed, context.timezone)
+
+
+def prune_results(context: ops.Context, now: dt.datetime) -> None:
+    """Delete the ground logs of passes that passed longer ago than keep_results_h: they are most of what
+    the record of a run grows by. The log, JUnit report and observations of every pass stay, and so do the
+    ground logs of a pass that did not pass."""
+    if context.keep_results_h is None:
+        return
+    kept = {record["pass"] for record in ops.read_records(context.run_dir) if record.get("verdict") != "pass"}
+    before = now.timestamp() - context.keep_results_h * 3600
+    for path in context.results.glob("*-gds"):
+        if path.is_dir() and path.name[: -len("-gds")] not in kept and path.stat().st_mtime < before:
+            shutil.rmtree(path, ignore_errors=True)
 
 
 def lead_s(context: ops.Context, item: dict) -> int:
@@ -93,7 +107,7 @@ def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.R
         junit=lambda item: context.results / f"{item['name']}.xml",
         observed=lambda item: context.results / f"{item['name']}.json",
         control=context.control,
-        keep_planned=lambda now: keep_planned(context, now),
+        keep_planned=lambda now: (keep_planned(context, now), prune_results(context, now))[0],
         endless=context.generate or context.stress is not None,
         planning_kinds=frozenset({"morning"}),
         sample=context.sample,
@@ -111,7 +125,7 @@ def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.R
         unknown = {choice.name for choice in rules.disturbances} - {"none", "radio-cut"} - set(context.disturbances or {})
         if unknown:
             raise ops.ContextError(f"{context.stress}: no command in disturbances of the context for {sorted(unknown)}")
-        run.keep_planned = lambda now: stressplan.roll(context.plan, rules, now)
+        run.keep_planned = lambda now: (stressplan.roll(context.plan, rules, now), prune_results(context, now))[0]
     if config is not None:
         config = Path(config).resolve()
         run.ground = conductor.Ground(

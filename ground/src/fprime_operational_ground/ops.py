@@ -72,6 +72,7 @@ class Context:
     trend_rules: Path | None = None  # what the report says of the growth of each sampled value
     tidy_delay_s: int | None = None  # a catalog tidy this long after each morning pass; none without it
     test_timeout_s: int | None = None  # a test still running this long after its pass ended is stopped
+    keep_results_h: int | None = None  # ground logs of a pass that passed are deleted after this long; kept without it
 
     @classmethod
     def load(cls, path: Path) -> Context:
@@ -105,10 +106,10 @@ class Context:
             raise ContextError(f"{path}: stress keeps the plan: generate must be false")
         if context.horizon_h is not None and context.horizon_h <= 0:
             raise ContextError(f"{path}: horizon_h must be above 0")
-        for name in ("tidy_delay_s", "test_timeout_s"):
+        for name in ("tidy_delay_s", "test_timeout_s", "keep_results_h"):
             value = getattr(context, name)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
-                raise ContextError(f"{path}: {name} must be a whole number of seconds above 0")
+                raise ContextError(f"{path}: {name} must be a whole number above 0")
         for name in ("stress", "trend_rules"):
             if getattr(context, name) is not None and not getattr(context, name).is_file():
                 raise ContextError(f"{path}: {name}: no file {getattr(context, name)}")
