@@ -81,12 +81,33 @@ the test observed), `results/` (per pass: observations, JUnit report, test log),
 came down), `summary.json` and `summary.md` (the soak report). A pass that ended while the conductor was not
 running is recorded as `missed`, from the first start of the conductor on (`conductor.json`).
 
-The report fails on a pass that failed or was missed, on a restart of the flight software, on a pass of the
+The conductor, the record and the report are those of `fprime-link-emulator`
+(`fprime_link_emulator.conduct`, its README section "Conducted runs"); this package says what a run of this
+deployment is (`conduct.py`). With `--window` the report judges the records since the report before it, and
+a failure whose message matches a `failure` entry of `known-warnings.yml` is listed and does not fail.
+
+The report fails on a pass that failed or was missed, on a restart of the flight software that no disturbance accounts for, on a pass of the
 plan that ended without a record, and, with `--stale-hours`, on a conductor that has put nothing on record
 for that long. A conductor stopped on purpose (`soak/stop.sh`) is stated at the top of the
 report and its silence is not a failure; one ended by a bare signal is silent, and fails. A pass whose test
 was stopped and not run again before the pass ended is `missed`, a failure. A run in which no pass was judged
 fails; `stopped` and `waiting` records are counted as not judged.
+
+## Stress mode
+
+`soak/stress-context.json` is the context of the soak: see [`soak/README.md`](../../soak/README.md). Its
+entries beyond those above:
+
+| Entry | Meaning |
+| --- | --- |
+| `stress` | Rules file of the stress planner; the conductor keeps the plan filled from it. Requires `generate: false` |
+| `disturbances` | By name: `{command, after, at_fraction, restarts}`. The conductor runs `command` at that fraction of a pass whose plan entry names the disturbance, and `after` when the pass ended. `restarts` says one restart of the flight software is meant |
+| `sample` | Command that prints one JSON object of numbers; run after each pass, kept in `samples.jsonl` |
+| `trend_rules` | Rules of the trends the report fits to the samples |
+| `tidy_delay_s` | `ops_tidy.wasm` is a row of the collection table this long after each morning pass |
+| `test_timeout_s` | A pass test still running this long after its pass ended is killed, and the pass fails |
+
+`{here}` in a command is the directory of the context file.
 
 ## Short-pass mode
 

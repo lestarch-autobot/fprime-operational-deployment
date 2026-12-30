@@ -246,101 +246,15 @@ group uses 8 ports, the 1 Hz group 11 and the 0.25 Hz group 6.
 
 ### Data product retention
 
-Nothing deletes a data product automatically. `DataProducts.dpCat` skips a transmitted product when the
-catalog is rebuilt, but the file stays on the SD card until `DataProducts.dpCat.DELETE_DP` (container id and
-time tag) removes it; the command is refused for the product being transmitted. The catalog holds 4096
-products (`DP_MAX_FILES`, 127 by default): beyond that `BUILD_CATALOG` reports `CatalogFull` and a new product
-`DpCatalogFull`, and the product is neither catalogued nor downlinked until slots are freed and the catalog
-is rebuilt. The state file of transmitted products has the same number of slots. A long run therefore has to
-delete products after their downlink, from the ground or from a sequence.
-
-### Data product priorities
-
-`DataProducts.dpCat` downlinks the product with the lowest priority number first, and the oldest first among
-equal numbers. The order is events, pictures, telemetry:
-
-| Product | Priority | Set by |
-| --- | --- | --- |
-| Events (`eventLoggerDp`) | 5 | `configure` of the instance in `instances.fpp` |
-| Pictures (`RpiCamera.rpiCameraManager`) | 10 | the model of the camera component |
-| Sensor samples (`sensorDataProducer`) | 10 | the model of the component |
-| Recorded telemetry (`tlmLoggerDp`) | 20 | `configure` of the instance in `instances.fpp` |
-
-Both recorders record from start-up, 100 packets per container. `StartComDp` and `UpdatePriority` change the
-priority until the next restart only: `Svc.ComLoggerDp` has no parameter for it.
-
-`dpCat` holds 4096 products (`DP_MAX_FILES` in
-[`DpCatalogCfg.hpp`](Operational/project/config/DpCatalogCfg.hpp), 127 by default); a product keeps its slot
-after it is sent, until it is deleted. A product written before `BUILD_CATALOG` is not added to the catalog
-until the next build. The start-up row of the sequence scheduler builds it (see Sequences).
-
-### Telemetry
-
-Channels are sent in the packets of `OperationalPackets.fppi`, in three groups. `CdhCore.tlmSend` has two
-sections: realtime goes to the downlink queue, recorded goes to `tlmLoggerDp`. The rates at start-up are the
-constant `TELEMETRY_SECTION_DEFAULTS` of
-[`TlmPacketizerCfg.fpp`](Operational/project/config/TlmPacketizerCfg.fpp), which is also the default of
-parameter `SECTION_CONFIGS`; the packetizer runs at 1 Hz. "On change" below means that a channel of the packet
-was written since the last send, whether or not its value differs; several channels are written every second,
-so most health and operations packets are sent at their shortest interval. `tlmLoggerDp` records the recorded
-section from start-up.
-
-| Group | Content | Realtime | Recorded |
-| --- | --- | --- | --- |
-| 1 health | Error counts, buffer and queue allocations, rate group times, liveness | On change, and every 60 s without a change | On change, 10 s apart or more, and every 60 s without a change |
-| 2 operations | Sequencing, scheduler, CFDP, data products, BMP280 | On change | On change, 20 s apart or more |
-| 3 diagnostics | Versions, configuration, sequence names, IMU and GPS readings, CPU cores | Not sent | Not sent |
-
-Diagnostics are sent on command: `CdhCore.tlmSend.SEND_PKT` sends one packet once,
-`CONFIGURE_GROUP_SEND` enables the group in one section, and `SET_LEVEL 3` enables it in both (`SET_LEVEL`
-sets the send state of every group in both sections). An enabled diagnostics packet is sent on change, 10 s
-apart or more.
-The CFDP parameter channel `PRM_CHANNEL_CONFIG` (1648
-bytes) does not fit a packet and is omitted.
-
-### Ground: F´ GDS
-
-Both configuration files select the CCSDS framing. The GDS has no CFDP entity, so
-it commands and monitors the deployment but cannot transfer files.
-
-### Ground: YAMCS
-
-[fprime-yamcs](https://github.com/fprime-community/fprime-yamcs) (0.3.0a2, installed by `requirements.txt`). Its launcher
-starts `fprime-comm-bridge`, which ships with `fprime-gds`, to convert the TCP stream of the deployment to the
-UDP links of YAMCS (`tm-frame-aggregator` framing). YAMCS provides the CFDP entity. `fprime-yamcs` after 0.2.4 configures it; for 0.2.4, which does not,
-`fprime-operational-ground up` adds it (`ground/README.md`).
-With it,
-data products requested with `DataProducts.dpCat.BUILD_CATALOG` and `START_XMIT_CATALOG` arrive in its
-`cfdpDown` bucket.
-
-YAMCS runs without authentication or TLS: its HTTP API, which can command the deployment, listens on every
-interface (port 8090). Authentication is expected from a proxy layer in front of YAMCS, not from this run
-layer. Until such a proxy is the only route to the port, keep the YAMCS host on a trusted network.
-
-### CFDP uplink confinement
-
-`PrmDb.json` sets `rx_dir` of both CFDP channels to `uplink`: a file uplinked to `name` is stored as
-`uplink/name`, and a destination that leaves that directory (`/tmp/x`, `../x`) is refused with
-`cfdpManager.RxDestPathRejected`. The build writes the parameters to `PrmDb.dat` beside the binary, and the
-deployment loads it from its working directory. Without that file the default of the framework applies,
-which is an empty `rx_dir` that accepts any destination; the deployment prints a warning at start-up. A
-class 1 uplink is unacknowledged, so YAMCS reports a refused file as `COMPLETED`: the event is the only
-evidence.
-
-`rx_keep_incomplete` of both channels is `DELETE`: an uplink that does not complete leaves no partial file
-under its destination name and no temporary file in `/tmp`.
-
-### Sequence file confinement
-
-`DEFAULT_SEQ_BASE_DIR` ([`WasmSequencerCfg.fpp`](Operational/project/config/WasmSequencerCfg.fpp)) is `.`, so
-all four sequencers take sequence files from the working directory of the flight software only: a name with
-a `..` component is refused with `SequenceFilePathNotContained`, and an absolute name is read as relative to
-the working directory. It is the compiled default, so it holds without `PrmDb.dat`.
-
-CFDP channel 0 carries all transfers with the ground. Channel 1 shares its downlink queue and receives no
-uplinked PDUs, so use it for class 1 downlink only.
-
-### Ground tooling
+A product that was sent is deleted on board: `DataProducts.dpCat` hands the file to CFDP, which removes it
+when the transfer completes (parameter `FileInDefaultKeep` of `CfdpManager`). A product that was never sent
+stays on the SD card until `DataProducts.dpCat.DELETE_DP` (container id and time tag) removes it; the command
+is refused for the product being transmitted. The catalog holds 4096 products (`DP_MAX_FILES`, 127 by
+default): beyond that `BUILD_CATALOG` reports `CatalogFull` and a new product `DpCatalogFull`, and the product
+is neither catalogued nor downlinked until slots are freed and the catalog is rebuilt. The state file of
+transmitted products has the same number of slots: `ops_tidy.wasm` (`CLEAR_CATALOG`, then `BUILD_CATALOG`)
+empties it, with the link closed. A long run therefore needs passes that deliver more than is made, and a
+tidy now and then; the soak plans both ([`soak`](Operational/OperationalDeployment/soak/README.md)).
 
 [`ground`](ground/README.md) is the pip package `fprime-operational-ground` (`pip install ./ground`): it
 starts the YAMCS run with the link emulator, sends commands, reads events and telemetry, uplinks files by
@@ -355,11 +269,13 @@ sequences and patches both scheduler tables; the pass test confirms that files c
 the realtime and the recorded events. See
 [`test/ops`](Operational/OperationalDeployment/test/ops/README.md).
 
-[`soak/setup.sh`](Operational/OperationalDeployment/soak/setup.sh) installs the flight software on the flight
-computer and starts the conductor as a user service; `soak/stop.sh` stops both. Three workflows wrap it on
-the `soak-test` runner: `Soak Setup` (manual) starts a run, `Soak Test` (every 2 h) publishes the report of
-the run and fails when a pass failed or was missed or the conductor is silent, `Soak Summary` (manual)
-publishes the report only. The repeating job sends nothing: the link is closed between passes.
+The soak is that run with light stress, set up and judged by CI with no person in the loop: `Soak Setup`
+(on a release and by hand) builds the deployment on the `soak-test` runner and starts the flight software and
+the conductor as services, `Soak Test` (every 2 h) judges the passes since the judgement before and the
+growth of the sampled resources, `Soak Summary` (by hand) publishes the report of the whole run. The repeating
+job sends nothing. See [`soak`](Operational/OperationalDeployment/soak/README.md) for the plan, the cleanup,
+the known-issue list and how to set a bench up. `soak/setup.sh` and `soak/stop.sh` start and stop a
+conducted run by hand, without CI.
 
 ## Testing
 
