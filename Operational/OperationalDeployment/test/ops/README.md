@@ -107,7 +107,7 @@ entries beyond those above:
 | `tidy_delay_s` | `ops_tidy.wasm` is a row of the collection table this long after each morning pass |
 | `test_timeout_s` | A pass test still running this long after its pass ended is killed, and the pass fails |
 | `keep_results_h` | The ground logs of a pass that passed (`results/<pass>-gds`) are deleted after this many hours. Without it nothing is deleted |
-| `keep_archive_h` | Rows of the YAMCS archive (see `archive_tables`) older than this many hours are deleted, but for the time from 15 min before to 15 min after a pass that did not pass. Without it nothing is deleted |
+| `keep_archive_h` | Rows of the YAMCS archive (see `archive_tables`) older than this many hours are deleted, but for the time from 15 min before to 15 min after a pass that did not pass, whose disturbance command failed, or that ended without a record. Without it nothing is deleted |
 | `archive_tables` | What `keep_archive_h` deletes, any of `telemetry` (packets, table `tm`), `events`, `parameters` (`pp`) and `commands` (command history, `cmdhist`). All four without it |
 | `archive_restart_mb` | The conductor starts `fprime-yamcs` again when `yamcs-data` is larger than this, between passes (none within 15 min) and at most once in 24 h: YAMCS folds its write-ahead logs away only when it starts. Without it the ground is never started again |
 

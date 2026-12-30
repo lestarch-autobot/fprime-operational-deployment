@@ -96,7 +96,7 @@ class Context:
         for key, value in data.items():
             if names[key].type.startswith("Path"):  # also "Path | None"
                 value = None if value is None else (path.parent / value).resolve()
-            elif key in ("collect_at", "power_on", "power_off", "sample", "archive_tables") and value is not None:
+            elif key in ("collect_at", "power_on", "power_off", "sample", "archive_tables") and isinstance(value, list):
                 value = tuple(str(word).replace("{here}", str(path.parent)) for word in value)
             elif key == "disturbances" and value is not None:
                 value = cls._disturbances(path, value)
@@ -117,6 +117,8 @@ class Context:
             value = getattr(context, name)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
                 raise ContextError(f"{path}: {name} must be a whole number above 0")
+        if not isinstance(context.archive_tables, tuple):
+            raise ContextError(f"{path}: archive_tables is a list of {list(ARCHIVE_TABLES)}")
         unknown = [name for name in context.archive_tables if name not in ARCHIVE_TABLES]
         if unknown or len(set(context.archive_tables)) != len(context.archive_tables):
             raise ContextError(f"{path}: archive_tables holds each of {list(ARCHIVE_TABLES)} at most once")

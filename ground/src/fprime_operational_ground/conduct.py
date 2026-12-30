@@ -53,13 +53,14 @@ def keep_planned(context: ops.Context, now: dt.datetime) -> None:
 def prune_results(context: ops.Context, now: dt.datetime) -> None:
     """Delete the ground logs of passes that passed longer ago than keep_results_h: they are most of what
     the record of a run grows by. The log, JUnit report and observations of every pass stay, and so do the
-    ground logs of a pass that did not pass."""
+    ground logs of a pass that is not on record as passed, or is on record with anything else too."""
     if context.keep_results_h is None:
         return
-    kept = {record["pass"] for record in ops.read_records(context.run_dir) if record.get("verdict") != "pass"}
+    records = ops.read_records(context.run_dir)
+    passed = {record["pass"] for record in records} - {record["pass"] for record in archive.evidence(context, now)}
     before = now.timestamp() - context.keep_results_h * 3600
     for path in context.results.glob("*-gds"):
-        if path.is_dir() and path.name[: -len("-gds")] not in kept and path.stat().st_mtime < before:
+        if path.is_dir() and path.name[: -len("-gds")] in passed and path.stat().st_mtime < before:
             shutil.rmtree(path, ignore_errors=True)
 
 
@@ -99,6 +100,13 @@ def pytest_command(context_path: Path, context: ops.Context, tests: Path, item: 
     ]
 
 
+def kept_and_tidied(context: ops.Context, now: dt.datetime, keep) -> object:
+    """Keep the plan, then clear away: what the conductor asks at each of its ticks"""
+    changed = keep(context, now)
+    tidy(context, now)
+    return changed
+
+
 def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.Run:
     """The run of a context, for the conductor of fprime-link-emulator. `config` starts fprime-yamcs with
     the run; without it, one already running is used."""
@@ -113,7 +121,7 @@ def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.R
         junit=lambda item: context.results / f"{item['name']}.xml",
         observed=lambda item: context.results / f"{item['name']}.json",
         control=context.control,
-        keep_planned=lambda now: (keep_planned(context, now), tidy(context, now))[0],
+        keep_planned=lambda now: kept_and_tidied(context, now, keep_planned),
         endless=context.generate or context.stress is not None,
         planning_kinds=frozenset({"morning"}),
         sample=context.sample,
@@ -131,7 +139,7 @@ def the_run(context_path: Path, tests: Path, config: Path | None) -> conductor.R
         unknown = {choice.name for choice in rules.disturbances} - {"none", "radio-cut"} - set(context.disturbances or {})
         if unknown:
             raise ops.ContextError(f"{context.stress}: no command in disturbances of the context for {sorted(unknown)}")
-        run.keep_planned = lambda now: (stressplan.roll(context.plan, rules, now), tidy(context, now))[0]
+        run.keep_planned = lambda now: kept_and_tidied(context, now, lambda _, now: stressplan.roll(context.plan, rules, now))
     if config is not None:
         config = Path(config).resolve()
         run.ground = conductor.Ground(

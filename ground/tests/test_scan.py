@@ -1,3 +1,4 @@
+from pathlib import Path
 import struct
 import zlib
 
@@ -89,3 +90,20 @@ def test_an_allowed_warning_names_its_issue(tmp_path):
         path.write_text(text)
         with pytest.raises(scan.ScanError):
             scan.load_allowed(path)
+
+
+def test_a_pass_that_brought_nothing_is_known_only_with_the_halt_event_and_not_twice_running():
+    from fprime_link_emulator.conduct import known
+
+    halt = [scan.Seen(scan.HALT_EVENT, "WARNING_HI", 0.0, "realtime")]
+    brought = {"pass": "a", "observed": {"files": 3}}
+    nothing = {"pass": "b", "observed": {"files": 0}}
+    assert scan.halted([], halt) == scan.halted([brought], halt) == scan.HALTED
+    assert scan.halted([brought, {"pass": "m", "verdict": "missed"}], halt) == scan.HALTED
+    assert scan.halted([brought], []) == ""
+    assert scan.halted([brought, nothing], halt) == ""  # the second pass running that brought nothing fails
+    shipped = Path(__file__).parents[2] / "Operational/OperationalDeployment/test/ops/known-warnings.yml"
+    entries = known.load(shipped)
+    for text in ("no data product came down in the pass", "no container of recorded events came down"):
+        assert known.find(entries, "failure", f"test_x: {text}{scan.HALTED}: the closed time was not scanned")
+        assert known.find(entries, "failure", f"test_x: {text}: the closed time was not scanned") is None

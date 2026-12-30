@@ -18,8 +18,6 @@ from fprime_operational_ground import ops, products, scan
 OPENING_GRACE_S = 60
 # Seconds after the link is lost for YAMCS to store what arrived
 SETTLE_S = 10
-# The catalog reports the file it could not send with this event, and sends no more in the pass
-HALT_EVENT = "DataProducts.dpCat.DpFileXmitError"
 
 
 def transfers(context) -> dict:
@@ -115,17 +113,14 @@ def test_no_restart(context, listened):
     )
 
 
-def halted(listened) -> str:
-    """Said of a pass that brought nothing when the catalog reported a failed transfer in it: the catalog
-    then sends no more in the pass. known-warnings.yml lets exactly this text through, by its issue"""
-    seen = any(event.name == HALT_EVENT for event in listened["realtime"])
-    return ": the catalog halted on a failed transfer" if seen else ""
+def halted(context, listened) -> str:
+    return scan.halted(ops.read_records(context.run_dir), listened["realtime"])
 
 
-def test_files_arrived_correct(listened):
+def test_files_arrived_correct(context, listened):
     """At least one data product came down, and every file that came down is whole: both hashes pass"""
     assert not listened["invalid"], f"files that are not whole data products: {listened['invalid']}"
-    assert listened["files"], f"no data product came down in the pass{halted(listened)}"
+    assert listened["files"], f"no data product came down in the pass{halted(context, listened)}"
 
 
 def test_no_fatal_or_unknown_warning_in_realtime(listened, allowed):
@@ -133,11 +128,11 @@ def test_no_fatal_or_unknown_warning_in_realtime(listened, allowed):
     assert not failing, f"{len(failing)} failing realtime events, first: {failing[0]}"
 
 
-def test_no_fatal_or_unknown_warning_in_the_record(listened, allowed):
+def test_no_fatal_or_unknown_warning_in_the_record(context, listened, allowed):
     """The recorded events that came down: they cover the time the link was closed. A pass without a
     container of recorded events has scanned nothing, and fails"""
     assert listened["containers"], (
-        f"no container of recorded events came down{halted(listened)}: the closed time was not scanned"
+        f"no container of recorded events came down{halted(context, listened)}: the closed time was not scanned"
     )
     failing = scan.failures(listened["recorded"], allowed)
     assert not failing, f"{len(failing)} failing recorded events, first: {failing[0]}"
